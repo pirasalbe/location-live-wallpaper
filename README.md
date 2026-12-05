@@ -33,7 +33,8 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
 - **Material You color refresh**: changing or removing the background photo tells the system to
   re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
   Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
-- **Tasker/automation entry point** via a broadcast receiver (see below).
+- **Tasker/Locale plug-in** with per-field “Unchanged” behavior, plus a manual broadcast receiver.
+- **Tabbed settings** with an inline preview (full-screen toggle). Changes save automatically.
 - No Play Services dependency: location uses the platform `LocationManager`.
 
 ## Install and set the wallpaper
@@ -178,15 +179,6 @@ keyPassword=...
 ```
 
 The build requires either all four values or none. `keys/` and keystores are gitignored.
-
-To upload the signing secrets, install the [GitHub CLI](https://cli.github.com/), run `gh auth login`,
-then:
-
-```bash
-scripts/set-github-secrets.sh
-```
-
-The script reads the gitignored `keys/github/*.txt` files. It never contains secrets itself.
 
 ## Build locally
 

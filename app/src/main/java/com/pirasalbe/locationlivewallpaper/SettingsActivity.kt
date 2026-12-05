@@ -12,21 +12,25 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.R as M
@@ -34,9 +38,13 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.slider.Slider
+import com.google.android.material.tabs.TabLayout
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.Locale
@@ -66,7 +74,6 @@ class SettingsActivity : AppCompatActivity() {
     private var mapTheme = MapTheme.AUTO
     private var cartoKey = ""
     private var maptilerKey = ""
-    private var syncingKey = false
     private var zoom = 1.6f
     private var tilt = 15f
     private var spin = 0f
@@ -74,25 +81,33 @@ class SettingsActivity : AppCompatActivity() {
     private var refreshMin = 60
     private var bgDim = 35
 
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var previewFrame: FrameLayout
+    private lateinit var previewCard: MaterialCardView
+    private lateinit var previewToggle: FloatingActionButton
     private lateinit var previewImg: ImageView
     private lateinit var previewLabel: TextView
+    private lateinit var bodyFrame: FrameLayout
+    private lateinit var setWallpaperFab: ExtendedFloatingActionButton
+    private lateinit var tabs: TabLayout
+    private lateinit var keysStatus: TextView
+    private lateinit var keysScroll: ScrollView
+    private lateinit var keyWarning: MaterialCardView
+    private lateinit var keyWarningText: TextView
+    private lateinit var cartoKeySection: LinearLayout
+    private lateinit var maptilerKeySection: LinearLayout
+    private var previewNormalHeight = 0
+    private var previewExpanded = false
+
     private lateinit var modeGroup: MaterialButtonToggleGroup
     private lateinit var bMap: MaterialButton
     private lateinit var bEarth: MaterialButton
-    private lateinit var styleGroup: RadioGroup
-    private lateinit var lightStyleGroup: RadioGroup
-    private lateinit var darkStyleGroup: RadioGroup
     private lateinit var styleModeGroup: MaterialButtonToggleGroup
     private lateinit var manualStyleSection: LinearLayout
     private lateinit var lightStyleSection: LinearLayout
     private lateinit var darkStyleSection: LinearLayout
     private lateinit var mapSection: LinearLayout
     private lateinit var earthSection: LinearLayout
-    private lateinit var keySection: LinearLayout
-    private lateinit var keyBox: TextInputLayout
-    private lateinit var keyInput: TextInputEditText
-    private lateinit var keyInfo: TextView
-    private lateinit var keyButton: MaterialButton
     private lateinit var cloudsSwitch: MaterialSwitch
     private lateinit var photoInfo: TextView
     private lateinit var removePhoto: MaterialButton
@@ -102,6 +117,8 @@ class SettingsActivity : AppCompatActivity() {
     private val previewToken = AtomicInteger()
     private val main = Handler(Looper.getMainLooper())
     private var previewRunnable: Runnable? = null
+    private var saveRunnable: Runnable? = null
+    private var suppressAutoSave = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
@@ -112,25 +129,17 @@ class SettingsActivity : AppCompatActivity() {
         tilt = s.tilt; spin = s.spin; clouds = s.clouds; refreshMin = s.refreshMin
         cartoKey = s.cartoKey; maptilerKey = s.maptilerKey; bgDim = s.bgDim
 
-        val root = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), 0)
-        }
-        fun title(t: String, big: Boolean = false) = TextView(this).apply {
-            text = t
-            setTextAppearance(if (big) M.style.TextAppearance_Material3_HeadlineMedium else M.style.TextAppearance_Material3_TitleMedium)
-            setPadding(0, dp(if (big) 0 else 20), 0, dp(4))
-        }
-        fun body(t: String) = TextView(this).apply {
-            text = t
-            setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-            alpha = 0.72f
         }
 
         // Keep the live preview pinned to the top third; only the settings scroll below it.
         val screenH = resources.displayMetrics.heightPixels / d
-        val previewFrame = FrameLayout(this).apply { setPadding(0, 0, 0, dp(8)) }
-        val previewCard = MaterialCardView(this).apply {
+        previewNormalHeight = dp((screenH / 3).roundToInt().coerceIn(160, 260))
+
+        previewFrame = FrameLayout(this).apply { setPadding(0, 0, 0, dp(8)) }
+        previewCard = MaterialCardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = dp(2).toFloat()
             setContentPadding(0, 0, 0, 0)
@@ -140,49 +149,148 @@ class SettingsActivity : AppCompatActivity() {
             contentDescription = "Live wallpaper preview"
         }
         previewCard.addView(previewImg, FrameLayout.LayoutParams(-1, -1))
-        previewFrame.addView(previewCard, FrameLayout.LayoutParams(-1, -1))
-        root.addView(previewFrame, LinearLayout.LayoutParams(-1, (screenH / 3).toInt()))
-
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val settingsRoot = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(32))
+        previewToggle = FloatingActionButton(this).apply {
+            id = View.generateViewId()
+            setImageResource(R.drawable.ic_fullscreen)
+            contentDescription = "Show full-screen preview"
+            size = FloatingActionButton.SIZE_MINI
+            useCompatPadding = false
+            setOnClickListener { setPreviewExpanded(!previewExpanded) }
         }
-        scroll.addView(settingsRoot)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        previewFrame.addView(previewCard, FrameLayout.LayoutParams(-1, -1))
+        previewFrame.addView(
+            previewToggle,
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(10)
+                rightMargin = dp(10)
+            },
+        )
+        rootLayout.addView(previewFrame, LinearLayout.LayoutParams(-1, previewNormalHeight))
 
-        settingsRoot.addView(title("Location Live Wallpaper", true))
         previewLabel = TextView(this).apply {
             setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
-            setPadding(0, dp(8), 0, dp(6))
+            setPadding(0, dp(2), 0, dp(6))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        settingsRoot.addView(previewLabel)
-        val hasLocation = Prefs.sp(this).getString("lat", null) != null
-        settingsRoot.addView(body(if (hasLocation) "Preview uses your last known location."
-            else "Preview uses a sample location until a location is available.").apply { setPadding(0, dp(6), 0, 0) })
+        rootLayout.addView(previewLabel, LinearLayout.LayoutParams(-1, -2))
 
-        val setWallpaper = MaterialButton(this).apply {
-            text = "Set as live wallpaper"
+        bodyFrame = FrameLayout(this)
+        val bodyColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tabs = TabLayout(this).apply {
+            tabMode = TabLayout.MODE_FIXED
+            tabGravity = TabLayout.GRAVITY_FILL
+            addTab(newTab().setText("Configuration"))
+            addTab(newTab().setText("Keys & backup"))
+            addTab(newTab().setText("Info"))
+        }
+        bodyColumn.addView(tabs, LinearLayout.LayoutParams(-1, -2))
+
+        val contentFrame = FrameLayout(this)
+        bodyColumn.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        val pages = listOf(buildConfigurationPage(), buildKeysPage(), buildInfoPage())
+        pages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        pages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
+
+        bodyFrame.addView(bodyColumn, FrameLayout.LayoutParams(-1, -1))
+        setWallpaperFab = ExtendedFloatingActionButton(this).apply {
+            text = "Set wallpaper"
+            setIconResource(R.drawable.ic_wallpaper)
             setOnClickListener { setAsWallpaper() }
         }
-        settingsRoot.addView(setWallpaper, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        bodyFrame.addView(
+            setWallpaperFab,
+            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                bottomMargin = dp(16)
+                rightMargin = dp(4)
+            },
+        )
+        rootLayout.addView(bodyFrame, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        settingsRoot.addView(title("Mode"))
+        setContentView(rootLayout)
+
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                pages.forEachIndexed { index, page ->
+                    page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
+                }
+                setWallpaperFab.visibility = if (tab.position != 2) View.VISIBLE else View.GONE
+            }
+
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (previewExpanded) {
+                    setPreviewExpanded(false)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+
+        modeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) {
+                earth = checkedId == bEarth.id
+                syncSections(); schedulePreview()
+            }
+        }
+        cloudsSwitch.setOnCheckedChangeListener { _, checked -> clouds = checked; schedulePreview() }
+
+        syncSections(); syncStyleMode(); syncBackground()
+        schedulePreview()
+        updatePreviewLabel()
+        previewImg.doOnLayout { schedulePreview() }
+        previewImg.post { schedulePreview() }
+
+        if (savedInstanceState?.getBoolean(KEY_PREVIEW_EXPANDED) == true) {
+            previewFrame.post { setPreviewExpanded(true) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_PREVIEW_EXPANDED, previewExpanded)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onStop() {
+        saveRunnable?.let { main.removeCallbacks(it) }
+        saveRunnable = null
+        persistSettings(notifyWallpaper = true)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        previewRunnable?.let { main.removeCallbacks(it) }
+        saveRunnable?.let { main.removeCallbacks(it) }
+        previewToken.incrementAndGet()
+        previewExec.shutdownNow()
+        ioExec.shutdownNow()
+        super.onDestroy()
+    }
+
+    // ---------------------------------------------------------------- pages
+
+    private fun buildConfigurationPage(): ScrollView {
+        val content = pageContent()
+
+        content.addView(title("Mode", top = 0))
         modeGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        fun tb(t: String) = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId(); text = t
-        }
-        bMap = tb("Map"); bEarth = tb("Earth")
+        bMap = toggleButton("Map")
+        bEarth = toggleButton("Earth")
         modeGroup.addView(bMap); modeGroup.addView(bEarth)
         modeGroup.check(if (earth) bEarth.id else bMap.id)
-        settingsRoot.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        content.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         mapSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         mapSection.addView(title("Map style"))
-        mapSection.addView(body("Some styles need a free API key. The key field appears below the list when you select one.")
+        mapSection.addView(body("Some styles need a free API key. Add keys in Keys & backup.")
             .apply { setPadding(0, 0, 0, dp(4)) })
 
         // Manual always uses one style; Auto system switches light/dark style with Android system mode.
@@ -190,49 +298,59 @@ class SettingsActivity : AppCompatActivity() {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        val modeManual = tb("Manual"); val modeAuto = tb("Auto system")
+        val modeManual = toggleButton("Manual")
+        val modeAuto = toggleButton("Auto system")
         styleModeGroup.addView(modeManual); styleModeGroup.addView(modeAuto)
         styleModeGroup.check(if (styleSelection == StyleSelection.AUTO_SYSTEM) modeAuto.id else modeManual.id)
         mapSection.addView(styleModeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         styleModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             styleSelection = if (checkedId == modeAuto.id) StyleSelection.AUTO_SYSTEM else StyleSelection.MANUAL
-            syncStyleMode(); syncKeySection(); schedulePreview()
-        }
-
-        fun styleRadios(baseId: Int) = RadioGroup(this).apply {
-            MapStyle.entries.forEach { st ->
-                addView(MaterialRadioButton(this@SettingsActivity).apply {
-                    id = baseId + st.ordinal
-                    text = st.label
-                })
-            }
+            syncStyleMode(); schedulePreview()
         }
 
         manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        manualStyleSection.addView(styleRadios(1000).also {
-            styleGroup = it
-            it.check(1000 + style.ordinal)
-        })
+        manualStyleSection.addView(styleDropdown("Style", style) { style = it; schedulePreview() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         mapSection.addView(manualStyleSection)
 
         lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lightStyleSection.addView(title("Light style"))
         lightStyleSection.addView(body("Used in Android light mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        lightStyleSection.addView(styleRadios(2000).also {
-            lightStyleGroup = it
-            it.check(2000 + lightStyle.ordinal)
-        })
+        lightStyleSection.addView(styleDropdown("Light style", lightStyle) { lightStyle = it; schedulePreview() })
         mapSection.addView(lightStyleSection)
 
         darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         darkStyleSection.addView(title("Dark style"))
         darkStyleSection.addView(body("Used in Android dark mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        darkStyleSection.addView(styleRadios(3000).also {
-            darkStyleGroup = it
-            it.check(3000 + darkStyle.ordinal)
-        })
+        darkStyleSection.addView(styleDropdown("Dark style", darkStyle) { darkStyle = it; schedulePreview() })
         mapSection.addView(darkStyleSection)
+
+        // Shown when the selected style needs a key that is still blank. Tapping it jumps to the
+        // key fields; the in-memory selection is kept (and saved) while switching tabs.
+        keyWarning = MaterialCardView(this).apply {
+            radius = dp(16).toFloat()
+            cardElevation = 0f
+            isClickable = true
+            isFocusable = true
+            visibility = View.GONE
+            setCardBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorErrorContainer, 0))
+            setOnClickListener {
+                persistSettings()
+                tabs.selectTab(tabs.getTabAt(1))
+                scrollToFirstMissingKey()
+            }
+        }
+        keyWarningText = TextView(this).apply {
+            setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
+            setTextColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnErrorContainer, 0))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        keyWarning.addView(keyWarningText)
+        mapSection.addView(keyWarning, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(4)
+        })
 
         mapSection.addView(title("Overlay theme"))
         mapSection.addView(body("Choose a light or dark pin/label overlay. “Match style” follows the effective map.")
@@ -241,7 +359,9 @@ class SettingsActivity : AppCompatActivity() {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        val themeAuto = tb("Match style"); val themeLight = tb("Light"); val themeDark = tb("Dark")
+        val themeAuto = toggleButton("Match style")
+        val themeLight = toggleButton("Light")
+        val themeDark = toggleButton("Dark")
         themeGroup.addView(themeAuto); themeGroup.addView(themeLight); themeGroup.addView(themeDark)
         themeGroup.check(when (mapTheme) {
             MapTheme.AUTO -> themeAuto.id
@@ -258,28 +378,10 @@ class SettingsActivity : AppCompatActivity() {
             }
             schedulePreview()
         }
-
-        keySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        keySection.addView(title("API key"))
-        keyBox = TextInputLayout(this).apply {
-            hint = "API key"
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-        }
-        keyInput = TextInputEditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
-        }
-        keyBox.addView(keyInput)
-        keySection.addView(keyBox)
-        keyInfo = body("")
-        keySection.addView(keyInfo, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        keyButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply { text = "Get a free API key" }
-        keySection.addView(keyButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        mapSection.addView(keySection)
-        settingsRoot.addView(mapSection)
+        content.addView(mapSection)
 
         earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        earthSection.addView(title("Earth view"))
         earthSection.addView(QuantityRow(this, "Zoom", 1f, 3f, 0.1f, zoom, "×",
             format = { String.format(Locale.US, "%.1f", it) },
             onChanged = { zoom = it; schedulePreview() }))
@@ -294,16 +396,16 @@ class SettingsActivity : AppCompatActivity() {
             isChecked = clouds
         }
         earthSection.addView(cloudsSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        settingsRoot.addView(earthSection)
+        content.addView(earthSection)
 
-        settingsRoot.addView(title("Background"))
+        content.addView(title("Background"))
         photoInfo = body("")
-        settingsRoot.addView(photoInfo)
+        content.addView(photoInfo)
         val choosePhoto = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Choose photo"
             setOnClickListener { pickPhoto.launch(arrayOf("image/*")) }
         }
-        settingsRoot.addView(choosePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(choosePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         removePhoto = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Remove photo"
             setOnClickListener {
@@ -312,127 +414,191 @@ class SettingsActivity : AppCompatActivity() {
                 syncBackground(); schedulePreview(); refreshWallpaper()
             }
         }
-        settingsRoot.addView(removePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        settingsRoot.addView(QuantityRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, bgDim.toFloat(), "%",
+        content.addView(removePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(QuantityRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, bgDim.toFloat(), "%",
             format = { it.roundToInt().toString() },
             onChanged = { bgDim = it.roundToInt(); schedulePreview() }))
-        settingsRoot.addView(body("The photo is drawn first, then map tiles are blended over it: light styles use multiply, dark styles use screen. Satellite imagery stays opaque. Changing the photo also refreshes the system Material You colors; changing the map style does not.")
+        content.addView(body("The photo is drawn first, then map tiles are blended over it: light styles use multiply, dark styles use screen. Satellite imagery stays opaque. Changing the photo also refreshes the system Material You colors; changing the map style does not.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
-        settingsRoot.addView(QuantityRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
+        content.addView(QuantityRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(), Prefs.REFRESH_STEP.toFloat(), refreshMin.toFloat(), "min",
             format = { it.roundToInt().toString() },
-            onChanged = { refreshMin = it.roundToInt() }))
-        settingsRoot.addView(body("The wallpaper re-renders when it becomes visible and on this interval while visible. Longer intervals use less battery.")
+            onChanged = { refreshMin = it.roundToInt(); schedulePreview() }))
+        content.addView(body("The wallpaper re-renders when it becomes visible and on this interval while visible. Longer intervals use less battery.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
-        settingsRoot.addView(title("Backup"))
-        settingsRoot.addView(body("Export or import your styles, API keys, and options. The file contains your API keys in plain text, so keep it private.")
+        content.addView(title("Location"))
+        content.addView(body("Grant location access so the wallpaper can update your position. Background access lets it refresh while the wallpaper is visible.")
             .apply { setPadding(0, 0, 0, dp(4)) })
-        val export = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Export configuration"
-            setOnClickListener { createBackup.launch("location-live-wallpaper-config.json") }
-        }
-        settingsRoot.addView(export, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        val importButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Import configuration"
-            setOnClickListener { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-        }
-        settingsRoot.addView(importButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-
         val perm = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Grant location access (incl. background)"
             setOnClickListener {
                 foregroundPermissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             }
         }
-        settingsRoot.addView(perm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        content.addView(perm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-        val apply = MaterialButton(this).apply {
-            text = "Apply"
-            setOnClickListener {
-                val st = currentSettings()
-                Prefs.save(this@SettingsActivity, st)
-                refreshWallpaper()
-                val effective = st.effectiveStyle(this@SettingsActivity)
-                val provider = effective.keyProvider
-                val missingKey = !st.earth && provider != null && st.key(provider).isBlank()
-                val message = if (missingKey) {
-                    keyBox.error = "Required for this style"
-                    "Saved. Add a ${provider!!.label} API key to load ${effective.label}."
-                } else "Applied"
-                Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_SHORT).show()
-            }
+        content.addView(body("Changes are saved automatically. Use Set wallpaper to choose this live wallpaper.")
+            .apply { setPadding(0, dp(24), 0, 0); alpha = 0.6f })
+
+        return pageScroll(content)
+    }
+
+    private fun buildKeysPage(): ScrollView {
+        val content = pageContent()
+
+        content.addView(title("API keys", top = 0))
+        keysStatus = body("")
+        content.addView(keysStatus.apply { setPadding(0, 0, 0, dp(4)) })
+
+        cartoKeySection = keyProviderSection(KeyProvider.CARTO, cartoKey) { cartoKey = it; schedulePreview() }
+        content.addView(cartoKeySection)
+        maptilerKeySection = keyProviderSection(KeyProvider.MAPTILER, maptilerKey) { maptilerKey = it; schedulePreview() }
+        content.addView(maptilerKeySection)
+
+        content.addView(title("Backup"))
+        content.addView(body("Export or import your styles, API keys, and options. The file contains your API keys in plain text, so keep it private. The background photo is not included.")
+            .apply { setPadding(0, 0, 0, dp(4)) })
+        val export = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = "Export configuration"
+            setOnClickListener { createBackup.launch("location-live-wallpaper-config.json") }
         }
-        settingsRoot.addView(apply, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(export, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val importButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = "Import configuration"
+            setOnClickListener { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+        }
+        content.addView(importButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-        settingsRoot.addView(body("Automation: Tasker can send the intent ${TaskerReceiver.ACTION_SET} with extras such as style, earth, map_theme, bg_dim, photo, and clear_photo.")
-            .apply { setPadding(0, dp(24), 0, 0) })
+        return pageScroll(content).also { keysScroll = it }
+    }
 
-        settingsRoot.addView(TextView(this).apply {
-            text = "Version ${appVersion()}"
+    private fun buildInfoPage(): ScrollView {
+        val content = pageContent()
+
+        content.addView(title("Location Live Wallpaper", big = true))
+        content.addView(body("A live wallpaper that shows your location on a map or the Earth, optionally over your own photo."))
+        content.addView(body("Version ${appVersion()} · GPL-3.0-or-later")
+            .apply { setPadding(0, dp(8), 0, 0) })
+
+        val github = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = "View on GitHub"
+            setIconResource(R.drawable.ic_open_in_new)
+            setOnClickListener { openUrl("https://github.com/pirasalbe/location-live-wallpaper") }
+        }
+        content.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        content.addView(body("https://github.com/pirasalbe/location-live-wallpaper")
+            .apply { setPadding(0, dp(8), 0, 0); alpha = 0.6f })
+
+        content.addView(title("Tasker"))
+        content.addView(body("Tasker can change the wallpaper with the Location Live Wallpaper plug-in action. In Tasker, add Plugin → Location Live Wallpaper. Any field left on Unchanged keeps its current value. API keys stay in the app."))
+
+        content.addView(title("Manual intent"))
+        content.addView(body("Advanced automation can send:"))
+        content.addView(codeBlock(
+            "Action: ${TaskerReceiver.ACTION_SET}\n" +
+                "Package: com.pirasalbe.locationlivewallpaper\n" +
+                "Extras: style, earth, map_theme, bg_dim,\n" +
+                "photo, clear_photo, refresh, …",
+        ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        return pageScroll(content)
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun pageContent() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(96))
+    }
+
+    private fun pageScroll(content: LinearLayout) = ScrollView(this).apply {
+        isFillViewport = true
+        clipToPadding = false
+        addView(content)
+    }
+
+    private fun title(t: String, big: Boolean = false, top: Int = 20) = TextView(this).apply {
+        text = t
+        setTextAppearance(if (big) M.style.TextAppearance_Material3_HeadlineMedium else M.style.TextAppearance_Material3_TitleMedium)
+        setPadding(0, dp(if (big) 0 else top), 0, dp(4))
+    }
+
+    private fun body(t: String) = TextView(this).apply {
+        text = t
+        setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
+        alpha = 0.72f
+    }
+
+    private fun toggleButton(t: String) = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+        id = View.generateViewId()
+        text = t
+    }
+
+    private fun styleDropdown(hint: String, initial: MapStyle, onSelected: (MapStyle) -> Unit): TextInputLayout {
+        val box = TextInputLayout(this).apply {
+            this.hint = hint
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
+        }
+        val auto = MaterialAutoCompleteTextView(this).apply {
+            inputType = InputType.TYPE_NULL
+            setSimpleItems(MapStyle.entries.map { it.label }.toTypedArray())
+            setText(initial.label, false)
+        }
+        box.addView(auto)
+        auto.setOnItemClickListener { _, _, position, _ ->
+            MapStyle.entries.getOrNull(position)?.let(onSelected)
+        }
+        return box
+    }
+
+    private fun keyProviderSection(
+        provider: KeyProvider,
+        initial: String,
+        onChanged: (String) -> Unit,
+    ): LinearLayout {
+        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(title(provider.label))
+        val box = TextInputLayout(this).apply {
+            hint = provider.hint
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+        }
+        val input = TextInputEditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setText(initial)
+        }
+        box.addView(input)
+        section.addView(box)
+        section.addView(body(provider.instructions).apply { setPadding(0, dp(8), 0, 0) })
+        val button = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = provider.button
+            setOnClickListener { openUrl(provider.keyUrl) }
+        }
+        section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        input.doAfterTextChanged { onChanged(it?.toString() ?: "") }
+        return section
+    }
+
+    private fun codeBlock(text: String): MaterialCardView {
+        val code = TextView(this).apply {
+            this.text = text
+            typeface = android.graphics.Typeface.MONOSPACE
             setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
-            alpha = 0.6f
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(24), 0, 0)
-        }, LinearLayout.LayoutParams(-1, -2))
-
-        setContentView(root)
-
-        modeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                earth = checkedId == bEarth.id
-                syncSections(); schedulePreview()
-            }
+            setTextIsSelectable(true)
         }
-        styleGroup.setOnCheckedChangeListener { _, id ->
-            val index = id - 1000
-            if (index in MapStyle.entries.indices) {
-                style = MapStyle.entries[index]
-                syncKeySection(); schedulePreview()
-            }
+        return MaterialCardView(this).apply {
+            radius = dp(12).toFloat()
+            cardElevation = 0f
+            setContentPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(code)
         }
-        lightStyleGroup.setOnCheckedChangeListener { _, id ->
-            val index = id - 2000
-            if (index in MapStyle.entries.indices) {
-                lightStyle = MapStyle.entries[index]
-                syncKeySection(); schedulePreview()
-            }
-        }
-        darkStyleGroup.setOnCheckedChangeListener { _, id ->
-            val index = id - 3000
-            if (index in MapStyle.entries.indices) {
-                darkStyle = MapStyle.entries[index]
-                syncKeySection(); schedulePreview()
-            }
-        }
-        keyInput.doAfterTextChanged {
-            if (syncingKey) return@doAfterTextChanged
-            val value = it?.toString() ?: ""
-            when (effectiveStyle().keyProvider) {
-                KeyProvider.CARTO -> cartoKey = value
-                KeyProvider.MAPTILER -> maptilerKey = value
-                null -> {}
-            }
-            keyBox.error = null
-            schedulePreview()
-        }
-        cloudsSwitch.setOnCheckedChangeListener { _, checked -> clouds = checked; schedulePreview() }
-        keyButton.setOnClickListener { openUrl(effectiveStyle().keyProvider?.keyUrl) }
-
-        syncSections(); syncStyleMode(); syncKeySection(); syncBackground()
-        updatePreviewLabel()
-        previewImg.doOnLayout { schedulePreview() }
-        previewImg.post { schedulePreview() }
     }
 
-    override fun onDestroy() {
-        previewRunnable?.let { main.removeCallbacks(it) }
-        previewToken.incrementAndGet()
-        previewExec.shutdownNow()
-        ioExec.shutdownNow()
-        super.onDestroy()
-    }
+    // ---------------------------------------------------------------- state
 
     private fun currentSettings() = Settings(
         earth = earth, style = style, styleSelection = styleSelection,
@@ -461,20 +627,48 @@ class SettingsActivity : AppCompatActivity() {
         darkStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
     }
 
-    private fun syncKeySection() {
-        val provider = effectiveStyle().keyProvider
-        keySection.visibility = if (provider == null) View.GONE else View.VISIBLE
-        if (provider == null) return
-        keyBox.hint = provider.hint
-        keyInfo.text = provider.instructions
-        keyButton.text = provider.button
-        keyBox.error = null
-        val key = keyFor(provider)
-        if (keyInput.text?.toString() != key) {
-            syncingKey = true
-            keyInput.setText(key)
-            keyInput.setSelection(key.length)
-            syncingKey = false
+    private fun missingKeyProviders(): List<KeyProvider> {
+        if (earth) return emptyList()
+        val providers = if (styleSelection == StyleSelection.MANUAL) {
+            listOfNotNull(style.keyProvider)
+        } else {
+            listOfNotNull(lightStyle.keyProvider, darkStyle.keyProvider)
+        }
+        return providers.distinct().filter { keyFor(it).isBlank() }
+    }
+
+    private fun syncKeysStatus() {
+        val missing = missingKeyProviders()
+        if (::keyWarning.isInitialized) {
+            keyWarning.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
+            if (missing.isNotEmpty()) {
+                val list = missing.joinToString(" and ") { it.label }
+                keyWarningText.text = if (missing.size == 1) {
+                    "API key needed. This style needs a $list key. Tap to open Keys & backup."
+                } else {
+                    "API keys needed. The selected styles need $list keys. Tap to open Keys & backup."
+                }
+            }
+        }
+        if (!::keysStatus.isInitialized) return
+        keysStatus.text = when {
+            earth -> "Earth mode does not need an API key."
+            missing.isNotEmpty() -> "The selected style needs a ${missing.joinToString(" and ") { it.label }} key."
+            else -> effectiveStyle().keyProvider?.let { "The selected style uses the ${it.label} key." }
+                ?: "The selected style does not need an API key."
+        }
+        keysStatus.alpha = if (missing.isNotEmpty()) 1f else 0.72f
+    }
+
+    private fun scrollToFirstMissingKey() {
+        if (!::keysScroll.isInitialized) return
+        val target = when (missingKeyProviders().firstOrNull()) {
+            KeyProvider.CARTO -> if (::cartoKeySection.isInitialized) cartoKeySection else null
+            KeyProvider.MAPTILER -> if (::maptilerKeySection.isInitialized) maptilerKeySection else null
+            null -> null
+        } ?: return
+        keysScroll.post {
+            keysScroll.smoothScrollTo(0, (target.top - dp(8)).coerceAtLeast(0))
         }
     }
 
@@ -492,10 +686,31 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun schedulePreview() {
         updatePreviewLabel()
+        syncKeysStatus()
+        scheduleAutoSave()
         previewRunnable?.let { main.removeCallbacks(it) }
         val runnable = Runnable { renderPreview() }
         previewRunnable = runnable
         main.postDelayed(runnable, 250)
+    }
+
+    private fun scheduleAutoSave() {
+        if (suppressAutoSave) return
+        saveRunnable?.let { main.removeCallbacks(it) }
+        val runnable = Runnable {
+            saveRunnable = null
+            persistSettings()
+        }
+        saveRunnable = runnable
+        main.postDelayed(runnable, 600)
+    }
+
+    private fun persistSettings(force: Boolean = false, notifyWallpaper: Boolean = false) {
+        if (suppressAutoSave) return
+        val st = currentSettings()
+        if (!force && st == Prefs.load(this)) return
+        Prefs.save(this, st)
+        if (notifyWallpaper) WallpaperBus.request()
     }
 
     private fun updatePreviewLabel() {
@@ -528,13 +743,21 @@ class SettingsActivity : AppCompatActivity() {
         if (!::previewImg.isInitialized) return
         val settings = currentSettings()
         val token = previewToken.incrementAndGet()
-        val w = previewImg.width.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 240
-        val h = previewImg.height.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 180
+        val pxW = previewImg.width
+        val pxH = previewImg.height
+        val w = pxW.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 240
+        val h = pxH.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 180
+        val fullscreen = previewExpanded && pxW > 0 && pxH > 0
         val ctx = applicationContext
         previewExec.execute {
             if (token != previewToken.get()) return@execute
             val bmp = try {
-                Render.draw(ctx, settings, previewFix(ctx), w.coerceAtLeast(64), h.coerceAtLeast(64))
+                if (fullscreen) {
+                    // Match the real wallpaper resolution when the preview fills the screen.
+                    Render.drawWallpaper(ctx, settings, previewFix(ctx), pxW, pxH)
+                } else {
+                    Render.draw(ctx, settings, previewFix(ctx), w.coerceAtLeast(64), h.coerceAtLeast(64))
+                }
             } catch (_: Exception) {
                 null
             }
@@ -545,6 +768,37 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun previewFix(c: Context): Fix = Loc.stored(c) ?: Loc.sample()
+
+    // ---------------------------------------------------------------- actions
+
+    private fun setPreviewExpanded(expanded: Boolean) {
+        if (previewExpanded == expanded) return
+        previewExpanded = expanded
+        previewLabel.visibility = if (expanded) View.GONE else View.VISIBLE
+        bodyFrame.visibility = if (expanded) View.GONE else View.VISIBLE
+        previewFrame.layoutParams = if (expanded) {
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        } else {
+            LinearLayout.LayoutParams(-1, previewNormalHeight)
+        }
+        previewFrame.setPadding(0, 0, 0, if (expanded) 0 else dp(8))
+        previewCard.radius = if (expanded) 0f else dp(24).toFloat()
+        val horizontal = if (expanded) 0 else dp(20)
+        val top = if (expanded) 0 else dp(16)
+        rootLayout.setPadding(horizontal, top, horizontal, 0)
+        previewToggle.setImageResource(if (expanded) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
+        previewToggle.contentDescription =
+            if (expanded) "Exit full-screen preview" else "Show full-screen preview"
+
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (expanded) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+        previewImg.post { schedulePreview() }
+    }
 
     private fun importPhoto(uri: Uri) {
         Toast.makeText(this, "Importing photo…", Toast.LENGTH_SHORT).show()
@@ -582,6 +836,11 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun readBackup(uri: Uri) {
+        // The imported values replace the in-memory state, so never let a queued auto-save
+        // overwrite them before the activity recreates.
+        suppressAutoSave = true
+        saveRunnable?.let { main.removeCallbacks(it) }
+        saveRunnable = null
         ioExec.execute {
             val text = runCatching {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -593,17 +852,30 @@ class SettingsActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
                 if (result.ok) {
-                    refreshWallpaper()
+                    WallpaperBus.request()
                     recreate()
+                } else {
+                    suppressAutoSave = false
                 }
             }
         }
     }
 
     private fun setAsWallpaper() {
+        val st = currentSettings()
+        val effective = st.effectiveStyle(this)
+        val provider = effective.keyProvider
+        val missingKey = !st.earth && provider != null && st.key(provider).isBlank()
+
         // Persist current choices so the picker preview and the wallpaper match what is on screen.
-        Prefs.save(this, currentSettings())
-        refreshWallpaper()
+        persistSettings(force = true, notifyWallpaper = true)
+        if (missingKey && provider != null) {
+            Toast.makeText(
+                this,
+                "Add a ${provider.label} API key from Keys & backup to load ${effective.label}.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
         val component = ComponentName(this, LiveWallpaperService::class.java)
         val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
             .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, component)
@@ -629,6 +901,10 @@ class SettingsActivity : AppCompatActivity() {
         if (url.isNullOrBlank()) return
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         catch (_: Exception) { Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show() }
+    }
+
+    private companion object {
+        const val KEY_PREVIEW_EXPANDED = "previewExpanded"
     }
 }
 
