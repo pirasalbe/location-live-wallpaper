@@ -1,0 +1,234 @@
+package com.pirasalbe.locationlivewallpaper
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.service.wallpaper.WallpaperService
+import android.view.SurfaceHolder
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Lets the settings screen and Tasker ask the live engine to re-render without restarting it.
+ * The wallpaper service runs in this app's process, so a plain reference is enough.
+ */
+object WallpaperBus {
+    @Volatile var refresh: (() -> Unit)? = null
+    @Volatile var colorsChanged: (() -> Unit)? = null
+    fun request() = refresh?.invoke()
+}
+
+class LiveWallpaperService : WallpaperService() {
+    override fun onCreateEngine(): Engine = RenderEngine()
+
+    inner class RenderEngine : Engine() {
+        private val handler = Handler(Looper.getMainLooper())
+        private val worker = Executors.newSingleThreadExecutor()
+        private val generation = AtomicInteger()
+
+        @Volatile private var frame: Bitmap? = null
+        @Volatile private var visible = false
+        @Volatile private var destroyed = false
+        @Volatile private var lastColorsKey = ""
+        @Volatile private var configDirty = false
+
+        @Volatile private var width = 0
+        @Volatile private var height = 0
+        private var lastTapAt = 0L
+
+        private val refreshAction: () -> Unit = { render(fresh = true) }
+        private val colorsAction: () -> Unit = {
+            handler.post {
+                // Record the key here too, so maybeNotifyColors() does not fire a redundant second
+                // recompute after the next frame renders.
+                lastColorsKey = Background.sourceKey(applicationContext)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) notifyColorsChanged()
+            }
+        }
+
+        private val periodic = object : Runnable {
+            override fun run() {
+                if (!visible) return
+                render(fresh = true)
+                handler.postDelayed(this, Prefs.load(applicationContext).refreshMin * 60_000L)
+            }
+        }
+
+        /** Dark-mode / locale changes don't necessarily resize the surface, so listen for them. */
+        private val configReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED) return
+                configDirty = true
+                if (visible) render(fresh = false)
+            }
+        }
+
+        override fun onCreate(surfaceHolder: SurfaceHolder) {
+            super.onCreate(surfaceHolder)
+            lastColorsKey = Background.sourceKey(applicationContext)
+            WallpaperBus.refresh = refreshAction
+            WallpaperBus.colorsChanged = colorsAction
+            ContextCompat.registerReceiver(
+                this@LiveWallpaperService, configReceiver,
+                IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+
+        override fun onDestroy() {
+            destroyed = true
+            // Don't clobber a newer engine that was created before this one was torn down.
+            if (WallpaperBus.refresh === refreshAction) WallpaperBus.refresh = null
+            if (WallpaperBus.colorsChanged === colorsAction) WallpaperBus.colorsChanged = null
+            runCatching { this@LiveWallpaperService.unregisterReceiver(configReceiver) }
+            handler.removeCallbacksAndMessages(null)
+            worker.shutdownNow()
+            frame?.recycle()
+            frame = null
+            super.onDestroy()
+        }
+
+        override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+            super.onSurfaceChanged(holder, format, w, h)
+            width = w
+            height = h
+            render(fresh = false)
+        }
+
+        override fun onVisibilityChanged(visible: Boolean) {
+            this.visible = visible
+            handler.removeCallbacks(periodic)
+            if (visible) {
+                // Reuse the current frame when nothing meaningful changed; screen-on happens a lot.
+                val needsRender = frame == null || configDirty ||
+                    Loc.stored(applicationContext) == null || fixIsStale()
+                if (needsRender) render(fresh = Loc.stored(applicationContext) == null || fixIsStale())
+                else draw()
+                configDirty = false
+                handler.postDelayed(periodic, Prefs.load(applicationContext).refreshMin * 60_000L)
+            }
+        }
+
+        private fun fixIsStale(): Boolean {
+            val t = Prefs.sp(applicationContext).getLong("t", 0)
+            return System.currentTimeMillis() - t > 2 * 60_000L
+        }
+
+        override fun onSurfaceDestroyed(holder: SurfaceHolder) {
+            visible = false
+            handler.removeCallbacks(periodic)
+            super.onSurfaceDestroyed(holder)
+        }
+
+        override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
+            super.onSurfaceRedrawNeeded(holder)
+            draw()
+        }
+
+        override fun onCommand(
+            action: String, x: Int, y: Int, z: Int,
+            extras: android.os.Bundle?, resultRequested: Boolean,
+        ): android.os.Bundle? {
+            if (action == WallpaperManager.COMMAND_TAP) {
+                handleTap()
+                return null
+            }
+            return super.onCommand(action, x, y, z, extras, resultRequested)
+        }
+
+        /** Single tap refreshes; a second tap within 400 ms opens the settings screen. */
+        private fun handleTap() {
+            val now = SystemClock.elapsedRealtime()
+            val isDouble = lastTapAt != 0L && now - lastTapAt in 1..400
+            lastTapAt = if (isDouble) 0L else now
+            if (isDouble) {
+                startActivity(Intent(this@LiveWallpaperService, SettingsActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            } else {
+                render(fresh = true)
+            }
+        }
+
+        private fun render(fresh: Boolean) {
+            if (destroyed || width <= 0 || height <= 0) return
+            val my = generation.incrementAndGet()
+            val w = width
+            val h = height
+            val app = applicationContext
+            val settings = Prefs.load(app)
+            worker.execute {
+                if (destroyed || my != generation.get()) return@execute
+                val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
+                val bitmap = runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
+                    .getOrNull() ?: return@execute
+                if (destroyed || my != generation.get()) {
+                    bitmap.recycle()
+                    return@execute
+                }
+                handler.post {
+                    if (destroyed || my != generation.get()) {
+                        bitmap.recycle()
+                        return@post
+                    }
+                    val previous = frame
+                    frame = bitmap
+                    draw()
+                    if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
+                    maybeNotifyColors()
+                }
+            }
+        }
+
+        private fun draw() {
+            if (!visible) return
+            val holder = surfaceHolder
+            var canvas: Canvas? = null
+            try {
+                canvas = holder.lockCanvas() ?: return
+                canvas.drawColor(Color.BLACK)
+                frame?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+            } catch (_: Exception) {
+                // Surface went away between the visibility change and this draw.
+            } finally {
+                if (canvas != null) runCatching { holder.unlockCanvasAndPost(canvas) }
+            }
+        }
+
+        /**
+         * Only a background change should re-sample the system palette. Map style, zoom, location,
+         * and overlay changes must not recolor the system.
+         */
+        private fun maybeNotifyColors() {
+            val key = Background.sourceKey(applicationContext)
+            if (key == lastColorsKey) return
+            lastColorsKey = key
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) notifyColorsChanged()
+        }
+
+        /**
+         * Android 8.1+ calls this when it (re)computes the system palette. When a backdrop photo is
+         * present, its dominant colors become the seed; otherwise a stable map-blue palette is used.
+         */
+        @RequiresApi(Build.VERSION_CODES.O_MR1)
+        override fun onComputeColors(): WallpaperColors? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
+            Background.colors(applicationContext)?.let { return it }
+            return WallpaperColors(
+                Color.valueOf(0xFF1A73E8.toInt()),
+                Color.valueOf(0xFFF1F3F4.toInt()),
+                Color.valueOf(0xFF0B1E3F.toInt()),
+            )
+        }
+    }
+}

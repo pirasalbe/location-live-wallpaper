@@ -1,0 +1,154 @@
+package com.pirasalbe.locationlivewallpaper
+
+import android.content.Context
+import android.content.res.Configuration
+
+private const val C = "https://a.basemaps.cartocdn.com"
+
+enum class KeyProvider(
+    val label: String,
+    val hint: String,
+    val button: String,
+    val instructions: String,
+    val keyUrl: String,
+) {
+    CARTO(
+        "CARTO",
+        "CARTO API key",
+        "Request a free CARTO key",
+        "CARTO raster basemaps require a free API key. Request one at carto.com/basemaps/apikey " +
+            "(no account needed), then paste it here. Without a key CARTO tiles show an “API key required” watermark.",
+        "https://carto.com/basemaps/apikey/",
+    ),
+    MAPTILER(
+        "MapTiler",
+        "MapTiler API key",
+        "Open MapTiler API keys",
+        "This style is hosted by MapTiler. Sign in (or create a free account) at MapTiler Cloud, open API keys, " +
+            "create a key, then paste it here. Without a key the map stays blank.",
+        "https://cloud.maptiler.com/account/keys/",
+    ),
+}
+
+/** Overlay theme. AUTO follows the effective map style. */
+enum class MapTheme(val label: String) {
+    AUTO("Match style"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+/** Manual = always use `style`. AUTO_SYSTEM = use `lightStyle`/`darkStyle` based on Android system mode. */
+enum class StyleSelection(val label: String) {
+    MANUAL("Manual"),
+    AUTO_SYSTEM("Auto system"),
+}
+
+enum class MapStyle(
+    val label: String,
+    val url: String,
+    val dark: Boolean,
+    val duo: Pair<Int, Int>? = null,
+    val keyProvider: KeyProvider? = null,
+) {
+    VOYAGER(
+        "Voyager (Google Maps-like)", "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.CARTO,
+    ),
+    LIGHT(
+        "Light minimal", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.CARTO,
+    ),
+    DARK(
+        "Dark", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true, keyProvider = KeyProvider.CARTO,
+    ),
+    DUSK(
+        "Dusk (duotone)", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true, 0xFF14123A.toInt() to 0xFFFF9EC4.toInt(), keyProvider = KeyProvider.CARTO,
+    ),
+    SAND(
+        "Sand (duotone)", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false, 0xFF5B4636.toInt() to 0xFFF7EEDD.toInt(), keyProvider = KeyProvider.CARTO,
+    ),
+    TOPO("Terrain", "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", false),
+    SAT("Satellite", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", true),
+    MAPTILER_STREETS(
+        "MapTiler Streets (API key)", "https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.MAPTILER,
+    ),
+    MAPTILER_OUTDOOR(
+        "MapTiler Outdoor (API key)", "https://api.maptiler.com/maps/outdoor-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.MAPTILER,
+    ),
+    MAPTILER_WATERCOLOR(
+        "MapTiler Watercolor (API key)", "https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false, keyProvider = KeyProvider.MAPTILER,
+    ),
+}
+
+data class Settings(
+    val earth: Boolean, val style: MapStyle, val styleSelection: StyleSelection,
+    val lightStyle: MapStyle, val darkStyle: MapStyle, val mapTheme: MapTheme,
+    val zoom: Float, val tilt: Float, val spin: Float,
+    val clouds: Boolean, val refreshMin: Int,
+    val cartoKey: String = "", val maptilerKey: String = "",
+    /** 0..80: how strongly the photo backdrop is dimmed under the map. */
+    val bgDim: Int = 35,
+) {
+    fun key(provider: KeyProvider?): String = when (provider) {
+        KeyProvider.CARTO -> cartoKey
+        KeyProvider.MAPTILER -> maptilerKey
+        null -> ""
+    }
+
+    /** Effective map style: manual always uses `style`; auto uses light/dark style based on system mode. */
+    fun effectiveStyle(c: Context): MapStyle = when (styleSelection) {
+        StyleSelection.MANUAL -> style
+        StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(c)) darkStyle else lightStyle
+    }
+}
+
+object Prefs {
+    const val REFRESH_MIN = 15
+    const val REFRESH_MAX = 360
+    const val REFRESH_STEP = 15
+    const val BG_DIM_MAX = 80
+    fun sp(c: Context) = c.getSharedPreferences("p", 0)
+
+    fun isSystemDark(c: Context): Boolean =
+        (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    fun load(c: Context): Settings {
+        val p = sp(c)
+        // Older builds stored a single "apiKey" (used for MapTiler).
+        val legacyKey = p.getString("apiKey", "") ?: ""
+        fun styleAt(key: String, def: Int) = MapStyle.entries[p.getInt(key, def).coerceIn(0, MapStyle.entries.size - 1)]
+        return Settings(
+            earth = p.getBoolean("earth", false),
+            style = styleAt("style", MapStyle.VOYAGER.ordinal),
+            styleSelection = StyleSelection.entries[p.getInt("styleSelection", 0).coerceIn(0, StyleSelection.entries.size - 1)],
+            lightStyle = styleAt("lightStyle", MapStyle.LIGHT.ordinal),
+            darkStyle = styleAt("darkStyle", MapStyle.DARK.ordinal),
+            mapTheme = MapTheme.entries[p.getInt("mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
+            zoom = p.getFloat("zoom", 1.6f).coerceIn(1f, 3f),
+            tilt = p.getFloat("tilt", 15f).coerceIn(0f, 50f),
+            spin = p.getFloat("spin", 0f).coerceIn(-70f, 70f),
+            clouds = p.getBoolean("clouds", true),
+            refreshMin = p.getInt("refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
+            cartoKey = p.getString("cartoKey", "") ?: "",
+            maptilerKey = p.getString("maptilerKey", legacyKey) ?: "",
+            bgDim = p.getInt("bgDim", 35).coerceIn(0, BG_DIM_MAX),
+        )
+    }
+
+    fun save(c: Context, s: Settings) = sp(c).edit()
+        .putBoolean("earth", s.earth).putInt("style", s.style.ordinal)
+        .putInt("styleSelection", s.styleSelection.ordinal)
+        .putInt("lightStyle", s.lightStyle.ordinal).putInt("darkStyle", s.darkStyle.ordinal)
+        .putInt("mapTheme", s.mapTheme.ordinal).putFloat("zoom", s.zoom)
+        .putFloat("tilt", s.tilt).putFloat("spin", s.spin)
+        .putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
+        .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
+        .putInt("bgDim", s.bgDim)
+        .remove("apiKey").apply()
+}

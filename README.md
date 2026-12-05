@@ -1,0 +1,219 @@
+# Location Live Wallpaper
+
+A live wallpaper for Android that shows your current location on a map — or as a 3D Earth — and can place
+the map over your own photo background.
+
+It is the live-wallpaper sibling of
+[Location Widget](https://github.com/pirasalbe/location-widget): same map rendering, styles, API key
+handling, and versioning, but rendered by a `WallpaperService` instead of an app widget.
+
+- Package: `com.pirasalbe.locationlivewallpaper`
+- License: GPL-3.0-or-later
+- Min SDK 26 (Android 8.0), target SDK 34
+
+## Features
+
+- Live wallpaper that renders your location at native screen resolution.
+- Two modes: **Map** (raster tiles) and **Earth** (orthographic globe from NASA GIBS imagery).
+- **Custom background photo**: pick any image; the map is composited over it.
+  - Light map styles use `MULTIPLY`, so white basemap areas drop away and only streets/labels remain.
+  - Dark map styles use `SCREEN`, so the dark basemap drops away and roads stay visible.
+  - Satellite imagery stays opaque (there is nothing to key out).
+  - Adjustable photo dimming for legibility.
+- **Map styles**: Voyager, Light minimal, Dark, Dusk/Sand duotones, Terrain, Satellite, and MapTiler
+  Streets/Outdoor/Watercolor.
+- **Manual or auto-system style mode**:
+  - Manual always uses the selected style.
+  - Auto system uses a separate light style and dark style, switched by Android's light/dark mode.
+  - The wallpaper re-renders on configuration changes.
+- **Overlay theme**: Match style / Light / Dark for the pin and label chrome.
+- **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
+- **Tap to refresh**. A second tap within 400 ms opens settings (when the launcher forwards tap commands).
+- **Export / import configuration** as JSON, including API keys.
+- **Material You color refresh**: changing or removing the background photo tells the system to
+  re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
+  Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
+- **Tasker/automation entry point** via a broadcast receiver (see below).
+- No Play Services dependency: location uses the platform `LocationManager`.
+
+## Install and set the wallpaper
+
+1. Install the APK.
+2. Open **Location Live Wallpaper**.
+3. Optionally grant location access and pick a background photo.
+4. Tap **Set as live wallpaper** and confirm in the system picker.
+
+You can also set it from **Settings → Wallpaper & style → Live wallpaper**. The system settings button
+for the wallpaper opens this app's settings screen.
+
+## Background photo
+
+- The photo is copied into app storage and downscaled to at most 2048 px, so the app does not need a
+  long-lived storage permission.
+- EXIF rotation is applied on import.
+- Rendering order: photo → dimming → map tiles (with blend) → pin/labels.
+- Changing the photo triggers the Material You palette recompute. Map content changes do not.
+
+## Export / import
+
+**Backup → Export configuration** writes a JSON file:
+
+```json
+{
+  "app": "location-live-wallpaper",
+  "format": 1,
+  "version": "1.0.0",
+  "settings": {
+    "earth": false,
+    "style": "VOYAGER",
+    "styleSelection": "MANUAL",
+    "lightStyle": "LIGHT",
+    "darkStyle": "DARK",
+    "mapTheme": "AUTO",
+    "zoom": 1.6,
+    "tilt": 15.0,
+    "spin": 0.0,
+    "clouds": true,
+    "refreshMin": 60,
+    "cartoKey": "...",
+    "maptilerKey": "...",
+    "bgDim": 35
+  }
+}
+```
+
+- The file contains API keys in plain text. Treat it like a password.
+- The background photo itself is not exported (it is a local image, not a configuration value).
+- Import accepts the same format; unknown or invalid values fall back to the current settings.
+
+## Tasker and automation
+
+Tasker's **Send Intent** action can target the exported receiver:
+
+- Action: `com.pirasalbe.locationlivewallpaper.ACTION_SET`
+- Package: `com.pirasalbe.locationlivewallpaper`
+
+Optional extras (all can be strings or native types):
+
+| Extra | Values |
+|---|---|
+| `style` / `map_style` | `VOYAGER`, `LIGHT`, `DARK`, `DUSK`, `SAND`, `TOPO`, `SAT`, `MAPTILER_STREETS`, … or the label |
+| `style_selection` | `MANUAL`, `AUTO_SYSTEM` |
+| `light_style`, `dark_style` | any `MapStyle` |
+| `map_theme` | `AUTO`, `LIGHT`, `DARK` |
+| `earth` | `true` / `false` |
+| `zoom`, `tilt`, `spin` | numbers |
+| `refresh` | minutes (15–360) |
+| `bg_dim` | 0–80 |
+| `photo` | `content://` or `file://` URI to import as the backdrop |
+| `clear_photo` | `true` / `false` |
+
+The wallpaper re-renders immediately if it is active; otherwise the new settings are used the next time
+it becomes visible.
+
+A full Tasker plugin (editable configuration activity, variables, return values) is not implemented yet.
+The receiver is enough for `Send Intent`-based automation today.
+
+## Map tiles and API keys
+
+Some styles require a free key:
+
+- **CARTO** (Voyager, Light minimal, Dark, duotones): request a key at
+  <https://carto.com/basemaps/apikey/>.
+- **MapTiler** (Streets, Outdoor, Watercolor): create a key at
+  <https://cloud.maptiler.com/account/keys/> (guide:
+  <https://docs.maptiler.com/guides/developer/credentials/api-key/>).
+
+Keys are stored in the app's private `SharedPreferences`, are included in exported configuration files,
+and are never committed to git.
+
+Other sources: OpenTopoMap (Terrain), Esri World Imagery (Satellite), NASA GIBS (Earth). Check each
+provider's usage terms before redistributing the app.
+
+## Versioning
+
+`1.0.x`:
+
+- `versionName = "1.0.$patch"`
+- `versionCode = 1 * 10_000_000 + 0 * 100_000 + patch`
+
+The patch is taken from `GITHUB_RUN_NUMBER` in CI; locally it falls back to `0` or `-PbuildNumber=<n>`.
+
+## Signing and CI
+
+`.github/workflows/build.yml`:
+
+1. If all four signing secrets exist, decode the keystore and build a signed release:
+   `SIGNING_KEY_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`.
+2. Otherwise build a debug APK.
+3. Upload the APK as an artifact.
+4. On `main`, publish a GitHub release tagged `v1.0.<run_number>`.
+
+Local signing is optional. Put a gitignored `keys/keystore.properties` next to the project:
+
+```properties
+storeFile=keys/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+The build requires either all four values or none. `keys/` and keystores are gitignored.
+
+## Build locally
+
+Requirements: JDK 17 and Android SDK 34.
+
+```bash
+gradle assembleDebug
+# or, with a local keystore configured:
+gradle assembleRelease
+```
+
+The APK is written to `app/build/outputs/apk/`.
+
+## Architecture
+
+```
+app/src/main/java/com/pirasalbe/locationlivewallpaper/
+  Prefs.kt               Settings model, map styles, persisted values
+  ConfigIO.kt            JSON export/import
+  Background.kt          Photo import, EXIF rotation, drawing, Material You colors
+  Loc.kt                 Platform LocationManager + geocoding, cached fix
+  Render.kt              Map/globe/overlay rendering into a Bitmap
+  LiveWallpaperService.kt WallpaperEngine, refresh loop, taps, color computation
+  SettingsActivity.kt    Preview + settings UI
+  TaskerReceiver.kt      Automation entry point
+```
+
+Rendering is bitmap-based, so the same `Render` code can be reused later by a Muzei artwork source or
+other hosts without touching the settings or location plumbing.
+
+## Known limitations
+
+- Street legibility over a busy photo depends on the photo and dimming; there is no per-style contrast
+  control yet.
+- Live-wallpaper color extraction is system-dependent. `onComputeColors` is honored from Android 8.1
+  onward; the launcher/OEM can still cache or override palettes.
+- Tap/double-tap delivery depends on the launcher forwarding wallpaper commands.
+- Satellite mode ignores the background photo because the imagery is opaque.
+- A full Tasker plugin UI and a Muzei source are possible follow-ups; the current repo ships the
+  standalone wallpaper only.
+
+## F-Droid
+
+The app avoids proprietary dependencies (no Google Play Services) and uses a plain Gradle build.
+Outstanding items for a submission would be F-Droid-style static versioning, Fastlane metadata, and
+review of map-provider terms/AntiFeatures disclosure.
+
+## License
+
+Copyright (C) 2026 pirasalbe.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version**. (`GPL-3.0-or-later`.)
+
+This program is distributed in the hope that it will be useful, but **WITHOUT ANY WARRANTY**; without
+even the implied warranty of **MERCHANTABILITY** or **FITNESS FOR A PARTICULAR PURPOSE**. See the
+`LICENSE` file for details.

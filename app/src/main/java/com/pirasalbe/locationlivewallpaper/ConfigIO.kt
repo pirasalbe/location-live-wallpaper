@@ -1,0 +1,84 @@
+package com.pirasalbe.locationlivewallpaper
+
+import android.content.Context
+import org.json.JSONObject
+
+/**
+ * Plain-JSON backup of everything the app stores except the wallpaper photo itself.
+ * Keys are included verbatim, so the exported file is a secret: treat it like a password.
+ */
+object ConfigIO {
+    const val APP_ID = "location-live-wallpaper"
+    const val FORMAT = 1
+
+    data class ImportResult(val ok: Boolean, val message: String)
+
+    fun export(c: Context): String {
+        val s = Prefs.load(c)
+        val version = runCatching {
+            c.packageManager.getPackageInfo(c.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        val settings = JSONObject()
+            .put("earth", s.earth)
+            .put("style", s.style.name)
+            .put("styleSelection", s.styleSelection.name)
+            .put("lightStyle", s.lightStyle.name)
+            .put("darkStyle", s.darkStyle.name)
+            .put("mapTheme", s.mapTheme.name)
+            .put("zoom", s.zoom.toDouble())
+            .put("tilt", s.tilt.toDouble())
+            .put("spin", s.spin.toDouble())
+            .put("clouds", s.clouds)
+            .put("refreshMin", s.refreshMin)
+            .put("cartoKey", s.cartoKey)
+            .put("maptilerKey", s.maptilerKey)
+            .put("bgDim", s.bgDim)
+        return JSONObject()
+            .put("app", APP_ID)
+            .put("format", FORMAT)
+            .put("version", version)
+            .put("settings", settings)
+            .toString(2)
+    }
+
+    fun import(c: Context, text: String): ImportResult {
+        val root = try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            return ImportResult(false, "Not a valid JSON file.")
+        }
+        val o = root.optJSONObject("settings") ?: root
+        val current = Prefs.load(c)
+        fun <T : Enum<T>> enumOf(name: String?, values: Array<T>, fallback: T): T =
+            name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
+        fun text(key: String): String? =
+            if (o.has(key) && !o.isNull(key)) o.optString(key).takeIf { it.isNotBlank() } else null
+
+        fun style(key: String, fallback: MapStyle): MapStyle =
+            enumOf(text(key), MapStyle.entries.toTypedArray(), fallback)
+
+        val next = current.copy(
+            earth = o.optBoolean("earth", current.earth),
+            style = style("style", current.style),
+            styleSelection = enumOf(text("styleSelection"), StyleSelection.entries.toTypedArray(), current.styleSelection),
+            lightStyle = style("lightStyle", current.lightStyle),
+            darkStyle = style("darkStyle", current.darkStyle),
+            mapTheme = enumOf(text("mapTheme"), MapTheme.entries.toTypedArray(), current.mapTheme),
+            zoom = o.optDouble("zoom", current.zoom.toDouble()).toFloat().coerceIn(1f, 3f),
+            tilt = o.optDouble("tilt", current.tilt.toDouble()).toFloat().coerceIn(0f, 50f),
+            spin = o.optDouble("spin", current.spin.toDouble()).toFloat().coerceIn(-70f, 70f),
+            clouds = o.optBoolean("clouds", current.clouds),
+            refreshMin = o.optInt("refreshMin", current.refreshMin).coerceIn(Prefs.REFRESH_MIN, Prefs.REFRESH_MAX),
+            cartoKey = o.optString("cartoKey", current.cartoKey),
+            maptilerKey = o.optString("maptilerKey", current.maptilerKey),
+            bgDim = o.optInt("bgDim", current.bgDim).coerceIn(0, Prefs.BG_DIM_MAX),
+        )
+        Prefs.save(c, next)
+        return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")
+    }
+
+    /** True when the file looks like one of our exports (used only for nicer error messages). */
+    fun looksLikeOurs(text: String): Boolean = runCatching {
+        JSONObject(text).optString("app") == APP_ID
+    }.getOrDefault(false)
+}
