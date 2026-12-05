@@ -28,7 +28,7 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   - The wallpaper re-renders on configuration changes.
 - **Overlay theme**: Match style / Light / Dark for the pin and label chrome.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
-- **Tap to refresh**. A second tap within 400 ms opens settings (when the launcher forwards tap commands).
+- **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.
 - **Export / import configuration** as JSON, including API keys.
 - **Material You color refresh**: changing or removing the background photo tells the system to
   re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
@@ -88,7 +88,27 @@ for the wallpaper opens this app's settings screen.
 
 ## Tasker and automation
 
-Tasker's **Send Intent** action can target the exported receiver:
+The app registers a **Tasker/Locale plug-in action**. In Tasker:
+
+1. Create a task → **+** → **Plugin** → **Location Live Wallpaper**.
+2. Configure the action. Every field can be left **Unchanged**, so a task only changes what it needs.
+
+The plug-in can change:
+
+- **Type**: Map or Earth.
+- **Style mode**: Manual or Auto system.
+- **Style**: any map style (manual).
+- **Light style / Dark style**: used by Auto system.
+- **Overlay theme**: Match style / Light / Dark.
+- **Earth controls**: zoom, tilt, spin, clouds.
+- **Background photo**: replace with a picked image or clear the current one. The picked `content://`
+  URI is stored with a persistable permission and imported when the action fires. Re-running an action
+  with the same photo does not re-import or re-encode it.
+- **Refresh interval** and **photo dimming**.
+
+API keys stay in the app and are deliberately not exposed to Tasker.
+
+A manual **Send Intent** action is still available for advanced use:
 
 - Action: `com.pirasalbe.locationlivewallpaper.ACTION_SET`
 - Package: `com.pirasalbe.locationlivewallpaper`
@@ -108,11 +128,10 @@ Optional extras (all can be strings or native types):
 | `photo` | `content://` or `file://` URI to import as the backdrop |
 | `clear_photo` | `true` / `false` |
 
-The wallpaper re-renders immediately if it is active; otherwise the new settings are used the next time
-it becomes visible.
+The plug-in and receiver apply changes immediately if the wallpaper is running; otherwise the new
+settings are used the next time it becomes visible.
 
-A full Tasker plugin (editable configuration activity, variables, return values) is not implemented yet.
-The receiver is enough for `Send Intent`-based automation today.
+Tasker variables (`%…`) are not resolved by the plug-in in this version; use fixed values.
 
 ## Map tiles and API keys
 
@@ -160,6 +179,15 @@ keyPassword=...
 
 The build requires either all four values or none. `keys/` and keystores are gitignored.
 
+To upload the signing secrets, install the [GitHub CLI](https://cli.github.com/), run `gh auth login`,
+then:
+
+```bash
+scripts/set-github-secrets.sh
+```
+
+The script reads the gitignored `keys/github/*.txt` files. It never contains secrets itself.
+
 ## Build locally
 
 Requirements: JDK 17 and Android SDK 34.
@@ -181,9 +209,11 @@ app/src/main/java/com/pirasalbe/locationlivewallpaper/
   Background.kt          Photo import, EXIF rotation, drawing, Material You colors
   Loc.kt                 Platform LocationManager + geocoding, cached fix
   Render.kt              Map/globe/overlay rendering into a Bitmap
-  LiveWallpaperService.kt WallpaperEngine, refresh loop, taps, color computation
+  LiveWallpaperService.kt WallpaperService, refresh loop, color computation
   SettingsActivity.kt    Preview + settings UI
-  TaskerReceiver.kt      Automation entry point
+  TaskerEditActivity.kt  Tasker/Locale plug-in configuration screen
+  TaskerPlugin.kt        Plug-in API constants, configuration model, fire receiver
+  TaskerReceiver.kt      Manual broadcast-intent entry point
 ```
 
 Rendering is bitmap-based, so the same `Render` code can be reused later by a Muzei artwork source or
@@ -195,10 +225,9 @@ other hosts without touching the settings or location plumbing.
   control yet.
 - Live-wallpaper color extraction is system-dependent. `onComputeColors` is honored from Android 8.1
   onward; the launcher/OEM can still cache or override palettes.
-- Tap/double-tap delivery depends on the launcher forwarding wallpaper commands.
 - Satellite mode ignores the background photo because the imagery is opaque.
-- A full Tasker plugin UI and a Muzei source are possible follow-ups; the current repo ships the
-  standalone wallpaper only.
+- The Tasker plug-in uses fixed values; Tasker variables (`%…`) are not resolved yet.
+- A Muzei artwork source is a possible follow-up; the current repo ships the standalone wallpaper only.
 
 ## F-Droid
 

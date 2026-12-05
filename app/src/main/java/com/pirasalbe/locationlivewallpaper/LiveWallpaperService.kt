@@ -1,7 +1,6 @@
 package com.pirasalbe.locationlivewallpaper
 
 import android.app.WallpaperColors
-import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,7 +11,6 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import androidx.annotation.RequiresApi
@@ -46,7 +44,6 @@ class LiveWallpaperService : WallpaperService() {
 
         @Volatile private var width = 0
         @Volatile private var height = 0
-        private var lastTapAt = 0L
 
         private val refreshAction: () -> Unit = { render(fresh = true) }
         private val colorsAction: () -> Unit = {
@@ -134,30 +131,6 @@ class LiveWallpaperService : WallpaperService() {
         override fun onSurfaceRedrawNeeded(holder: SurfaceHolder) {
             super.onSurfaceRedrawNeeded(holder)
             draw()
-        }
-
-        override fun onCommand(
-            action: String, x: Int, y: Int, z: Int,
-            extras: android.os.Bundle?, resultRequested: Boolean,
-        ): android.os.Bundle? {
-            if (action == WallpaperManager.COMMAND_TAP) {
-                handleTap()
-                return null
-            }
-            return super.onCommand(action, x, y, z, extras, resultRequested)
-        }
-
-        /** Single tap refreshes; a second tap within 400 ms opens the settings screen. */
-        private fun handleTap() {
-            val now = SystemClock.elapsedRealtime()
-            val isDouble = lastTapAt != 0L && now - lastTapAt in 1..400
-            lastTapAt = if (isDouble) 0L else now
-            if (isDouble) {
-                startActivity(Intent(this@LiveWallpaperService, SettingsActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            } else {
-                render(fresh = true)
-            }
         }
 
         private fun render(fresh: Boolean) {

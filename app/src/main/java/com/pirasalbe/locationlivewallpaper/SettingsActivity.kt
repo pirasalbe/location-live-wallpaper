@@ -559,6 +559,7 @@ class SettingsActivity : AppCompatActivity() {
                 ).show()
                 syncBackground()
                 if (ok) {
+                    Prefs.setTaskerPhoto(applicationContext, null)
                     WallpaperBus.colorsChanged?.invoke()
                     refreshWallpaper()
                 }

@@ -151,4 +151,13 @@ object Prefs {
         .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
         .putInt("bgDim", s.bgDim)
         .remove("apiKey").apply()
+
+    /** URI of the last photo applied by a Tasker action, used to avoid re-importing it every run. */
+    fun taskerPhoto(c: Context): String? = sp(c).getString("taskerPhoto", null)
+
+    fun setTaskerPhoto(c: Context, uri: String?) {
+        sp(c).edit().apply {
+            if (uri == null) remove("taskerPhoto") else putString("taskerPhoto", uri)
+        }.apply()
+    }
 }

@@ -74,6 +74,7 @@ object Background {
     @Synchronized
     fun clear(c: Context) {
         file(c).delete()
+        Prefs.setTaskerPhoto(c, null)
         invalidate()
     }
 

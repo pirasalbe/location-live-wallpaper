@@ -40,6 +40,7 @@ class TaskerReceiver : BroadcastReceiver() {
 
     private fun apply(c: Context, intent: Intent) {
         var s = Prefs.load(c)
+        val photoBefore = Background.sourceKey(c)
 
         fun string(vararg keys: String): String? =
             keys.firstNotNullOfOrNull { key -> intent.getStringExtra(key)?.takeIf { it.isNotBlank() } }
@@ -82,11 +83,15 @@ class TaskerReceiver : BroadcastReceiver() {
 
         if (bool("clear_photo") == true) Background.clear(c)
         val photo = string("photo", "background")
-        if (photo != null) runCatching { Background.import(c, Uri.parse(photo)) }
+        if (photo != null) {
+            val imported = runCatching { Background.import(c, Uri.parse(photo)) }.getOrDefault(false)
+            if (imported) Prefs.setTaskerPhoto(c, null)
+        }
 
         Prefs.save(c, s)
         WallpaperBus.request()
-        if (bool("clear_photo") == true || photo != null) WallpaperBus.colorsChanged?.invoke()
+        // Only re-sample Material You when the backdrop actually changed.
+        if (Background.sourceKey(c) != photoBefore) WallpaperBus.colorsChanged?.invoke()
     }
 
     companion object {
