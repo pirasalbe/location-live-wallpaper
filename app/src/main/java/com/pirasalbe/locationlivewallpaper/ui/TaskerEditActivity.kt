@@ -22,6 +22,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.radiobutton.MaterialRadioButton
+import com.google.android.material.tabs.TabLayout
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.pirasalbe.locationlivewallpaper.*
@@ -31,6 +32,9 @@ import com.pirasalbe.locationlivewallpaper.tasker.*
 /**
  * Tasker/Locale plug-in configuration screen. Tasker launches this with ACTION_EDIT_SETTING and
  * keeps the Bundle we return; when the task runs it sends the Bundle back to [TaskerFireReceiver].
+ *
+ * The layout mirrors the app settings (preview pinned on top, tabs below), but every field is
+ * tri-state: “Unchanged” means this action leaves that setting alone.
  */
 class TaskerEditActivity : AppCompatActivity() {
     private var earth: Boolean? = null
@@ -45,6 +49,18 @@ class TaskerEditActivity : AppCompatActivity() {
     private var styleChoice: MapStyle? = null
     private var lightStyleChoice: MapStyle? = null
     private var darkStyleChoice: MapStyle? = null
+    private var overlayDetails: OverlayDetails? = null
+    private var overlayStyle: OverlayStyle? = null
+    private var overlayPosition: OverlayPosition? = null
+    private var overlayShowName: Boolean? = null
+    private var overlayShowCoords: Boolean? = null
+    private var overlayShowUpdated: Boolean? = null
+    private var overlayShowStyle: Boolean? = null
+    private var weatherEnabled: Boolean? = null
+    private var weatherProvider: WeatherProvider? = null
+    private var weatherUnit: TempUnit? = null
+    private var weatherPosition: OverlayPosition? = null
+
     private lateinit var refreshRow: SliderRow
     private lateinit var dimRow: SliderRow
     private lateinit var zoomRow: SliderRow
@@ -92,9 +108,6 @@ class TaskerEditActivity : AppCompatActivity() {
         updatePhotoLabel()
     }
 
-    private val d get() = resources.displayMetrics.density
-    private fun dp(value: Int) = (value * d).toInt()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
@@ -109,34 +122,92 @@ class TaskerEditActivity : AppCompatActivity() {
         photoUri = existing.photoUri
         savedPhotoUri = existing.photoUri
         clearPhoto = existing.clearPhoto
+        overlayDetails = existing.overlayDetails
+        overlayStyle = existing.overlayStyle
+        overlayPosition = existing.overlayPosition
+        overlayShowName = existing.overlayShowName
+        overlayShowCoords = existing.overlayShowCoords
+        overlayShowUpdated = existing.overlayShowUpdated
+        overlayShowStyle = existing.overlayShowStyle
+        weatherEnabled = existing.weatherEnabled
+        weatherProvider = existing.weatherProvider
+        weatherUnit = existing.weatherUnit
+        weatherPosition = existing.weatherPosition
 
-        val content = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(28))
+            setPadding(dp(20), dp(16), dp(20), dp(8))
         }
 
-        content.addView(TextView(this).apply {
-            text = "Location Live Wallpaper"
-            setTextAppearance(M.style.TextAppearance_Material3_HeadlineSmall)
-        })
-
-        // Preview of the current app settings with this action's changes applied. It is computed in
-        // memory only: nothing here is persisted until Tasker fires the action.
+        // Pinned preview: it stays visible while the form below scrolls.
         previewImg = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Preview of this action"
         }
         preview = WallpaperPreview(previewImg)
-        content.addView(MaterialCardView(this).apply {
+        root.addView(MaterialCardView(this).apply {
             radius = dp(16).toFloat()
             cardElevation = 0f
             setContentPadding(0, 0, 0, 0)
             addView(previewImg, FrameLayout.LayoutParams(-1, -1))
-        }, LinearLayout.LayoutParams(-1, dp(150)).apply { bottomMargin = dp(8) })
-        content.addView(note("Choose what this Tasker action changes. “Unchanged” keeps the current value."))
+        }, LinearLayout.LayoutParams(-1, dp(130)).apply { bottomMargin = dp(8) })
 
-        // Type: map or Earth.
-        content.addView(heading("Type"))
+        val tabs = TabLayout(this).apply {
+            tabMode = TabLayout.MODE_FIXED
+            tabGravity = TabLayout.GRAVITY_FILL
+            addTab(newTab().setText("Configure"))
+            addTab(newTab().setText("Overlay"))
+            addTab(newTab().setText("Photo"))
+        }
+        root.addView(tabs, LinearLayout.LayoutParams(-1, -2))
+
+        val configurePage = page()
+        val overlayPage = page()
+        val photoPage = page()
+        val pageScrolls = listOf(configurePage, overlayPage, photoPage).map {
+            ScrollView(this).apply { addView(it) }
+        }
+        val contentFrame = FrameLayout(this)
+        pageScrolls.forEachIndexed { index, scroll ->
+            contentFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+            scroll.visibility = if (index == 0) View.VISIBLE else View.GONE
+        }
+        root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                pageScrolls.forEachIndexed { index, scroll ->
+                    scroll.visibility = if (index == tab.position) View.VISIBLE else View.GONE
+                }
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+        })
+
+        // Save / Cancel pinned at the bottom.
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val cancel = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = "Cancel"
+            setOnClickListener {
+                setResult(RESULT_CANCELED)
+                finish()
+            }
+        }
+        val save = MaterialButton(this).apply {
+            text = "Save"
+            setOnClickListener { saveAndFinish() }
+        }
+        buttons.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
+        buttons.addView(save, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        root.addView(buttons)
+
+        // ------------------------------------------------------------------ Configure tab
+        val mapStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        configurePage.addView(heading("Type").apply { setPadding(0, 0, 0, dp(4)) })
         val keepType = radio("Unchanged")
         val mapType = radio("Map")
         val earthType = radio("Earth")
@@ -152,13 +223,14 @@ class TaskerEditActivity : AppCompatActivity() {
                 earthType.id -> true
                 else -> null
             }
+            syncTypeSections(mapStyleSection, earthSection)
             schedulePreview()
         }
-        content.addView(typeGroup)
+        configurePage.addView(typeGroup)
 
-        // Map style and how it is chosen.
-        content.addView(heading("Style"))
-        content.addView(note("Manual always uses Style. Auto system switches between Light style and Dark style with Android's light/dark mode."))
+        // Map-only controls, hidden when Earth is selected (like the app settings).
+        mapStyleSection.addView(heading("Style"))
+        mapStyleSection.addView(note("Manual always uses Style. Auto switches between Light style and Dark style with Android's light/dark mode."))
 
         val keepMode = radio("Unchanged")
         val manualMode = radio("Manual")
@@ -177,30 +249,27 @@ class TaskerEditActivity : AppCompatActivity() {
             }
             schedulePreview()
         }
-        content.addView(label("Style mode"))
-        content.addView(modeGroup)
+        mapStyleSection.addView(label("Style mode"))
+        mapStyleSection.addView(modeGroup)
 
         styleChoice = existing.style
         lightStyleChoice = existing.lightStyle
         darkStyleChoice = existing.darkStyle
 
-        content.addView(label("Style (manual)"))
-        content.addView(dropdownField(this, "Style", MapStyle.entries, { it.label }, styleChoice, unchangedLabel = "Unchanged") {
+        mapStyleSection.addView(label("Style (manual)"))
+        mapStyleSection.addView(dropdownField(this, "Style", MapStyle.entries, { it.label }, styleChoice, unchangedLabel = "Unchanged") {
             styleChoice = it; schedulePreview()
         })
-
-        content.addView(label("Light style (auto system)"))
-        content.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyleChoice, unchangedLabel = "Unchanged") {
+        mapStyleSection.addView(label("Light style (auto)"))
+        mapStyleSection.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyleChoice, unchangedLabel = "Unchanged") {
             lightStyleChoice = it; schedulePreview()
         })
-
-        content.addView(label("Dark style (auto system)"))
-        content.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyleChoice, unchangedLabel = "Unchanged") {
+        mapStyleSection.addView(label("Dark style (auto)"))
+        mapStyleSection.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyleChoice, unchangedLabel = "Unchanged") {
             darkStyleChoice = it; schedulePreview()
         })
 
-        // Overlay theme.
-        content.addView(heading("Overlay theme"))
+        mapStyleSection.addView(heading("Overlay theme"))
         val keepTheme = radio("Unchanged")
         val autoTheme = radio("Match style")
         val lightTheme = radio("Light")
@@ -221,10 +290,11 @@ class TaskerEditActivity : AppCompatActivity() {
             }
             schedulePreview()
         }
-        content.addView(themeGroup)
+        mapStyleSection.addView(themeGroup)
+        configurePage.addView(mapStyleSection)
 
-        // Earth controls.
-        content.addView(heading("Earth"))
+        // Earth-only controls.
+        earthSection.addView(heading("Earth"))
         zoomRow = SliderRow(this, "Zoom", 1f, 3f, 0.1f, existing.zoom, "×",
             optional = true, showInput = false, default = 1.6f,
             format = { String.format(Locale.US, "%.1f×", it) }) { schedulePreview() }
@@ -234,9 +304,9 @@ class TaskerEditActivity : AppCompatActivity() {
         spinRow = SliderRow(this, "Spin", -70f, 70f, 1f, existing.spin, "°",
             optional = true, showInput = false, default = 0f,
             format = { "${it.roundToInt()}°" }) { schedulePreview() }
-        content.addView(zoomRow)
-        content.addView(tiltRow)
-        content.addView(spinRow)
+        earthSection.addView(zoomRow)
+        earthSection.addView(tiltRow)
+        earthSection.addView(spinRow)
 
         val keepClouds = radio("Unchanged")
         val onClouds = radio("On")
@@ -255,11 +325,58 @@ class TaskerEditActivity : AppCompatActivity() {
             }
             schedulePreview()
         }
-        content.addView(label("Clouds / weather imagery"))
-        content.addView(cloudsGroup)
+        earthSection.addView(label("Clouds / weather imagery"))
+        earthSection.addView(cloudsGroup)
+        configurePage.addView(earthSection)
+        syncTypeSections(mapStyleSection, earthSection)
 
-        // Background photo.
-        content.addView(heading("Background photo"))
+        configurePage.addView(heading("Refresh"))
+        refreshRow = SliderRow(
+            this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(), Prefs.REFRESH_MAX.toFloat(),
+            Prefs.REFRESH_STEP.toFloat(), existing.refreshMin?.toFloat(), "min",
+            optional = true, showInput = false, default = 60f,
+            format = { "${it.roundToInt()} min" },
+        ) { schedulePreview() }
+        configurePage.addView(refreshRow)
+        configurePage.addView(note("The wallpaper also refreshes when it becomes visible."))
+
+        // ------------------------------------------------------------------ Overlay tab
+        overlayPage.addView(heading("Location details").apply { setPadding(0, 0, 0, dp(4)) })
+        overlayPage.addView(note("Choose what the details box shows. “Unchanged” keeps the current value."))
+        overlayPage.addView(label("When to show"))
+        overlayPage.addView(dropdownField(this, "Details visibility", OverlayDetails.entries, { it.label }, overlayDetails, unchangedLabel = "Unchanged") {
+            overlayDetails = it; schedulePreview()
+        })
+        overlayPage.addView(label("Style"))
+        overlayPage.addView(dropdownField(this, "Details style", OverlayStyle.entries, { it.label }, overlayStyle, unchangedLabel = "Unchanged") {
+            overlayStyle = it; schedulePreview()
+        })
+        overlayPage.addView(label("Position"))
+        overlayPage.addView(dropdownField(this, "Details position", OverlayPosition.entries, { it.label }, overlayPosition, unchangedLabel = "Unchanged") {
+            overlayPosition = it; schedulePreview()
+        })
+        overlayPage.addView(triBool("Place name", overlayShowName) { overlayShowName = it })
+        overlayPage.addView(triBool("Coordinates", overlayShowCoords) { overlayShowCoords = it })
+        overlayPage.addView(triBool("Updated time", overlayShowUpdated) { overlayShowUpdated = it })
+        overlayPage.addView(triBool("Map style", overlayShowStyle) { overlayShowStyle = it })
+
+        overlayPage.addView(heading("Weather"))
+        overlayPage.addView(triBool("Show weather", weatherEnabled) { weatherEnabled = it })
+        overlayPage.addView(label("Provider"))
+        overlayPage.addView(dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider, unchangedLabel = "Unchanged") {
+            weatherProvider = it; schedulePreview()
+        })
+        overlayPage.addView(label("Temperature unit"))
+        overlayPage.addView(dropdownField(this, "Unit", TempUnit.entries, { it.label }, weatherUnit, unchangedLabel = "Unchanged") {
+            weatherUnit = it; schedulePreview()
+        })
+        overlayPage.addView(label("Position"))
+        overlayPage.addView(dropdownField(this, "Weather position", OverlayPosition.entries, { it.label }, weatherPosition, unchangedLabel = "Unchanged") {
+            weatherPosition = it; schedulePreview()
+        })
+
+        // ------------------------------------------------------------------ Photo tab
+        photoPage.addView(heading("Background photo").apply { setPadding(0, 0, 0, dp(4)) })
         keepPhoto = radio("Unchanged")
         replacePhoto = radio("Replace photo")
         clearPhotoChoice = radio("Clear photo")
@@ -290,9 +407,9 @@ class TaskerEditActivity : AppCompatActivity() {
             schedulePreview()
         }
         replacePhoto.setOnClickListener { choosePhoto() }
-        content.addView(photoGroup)
+        photoPage.addView(photoGroup)
         photoLabel = note("")
-        content.addView(photoLabel)
+        photoPage.addView(photoLabel)
         val choosePhotoButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Choose photo…"
             setOnClickListener {
@@ -303,60 +420,35 @@ class TaskerEditActivity : AppCompatActivity() {
                 choosePhoto()
             }
         }
-        content.addView(choosePhotoButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(note("The photo is imported when the task runs. It must stay available to this app."))
+        photoPage.addView(choosePhotoButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        photoPage.addView(note("The photo is imported when the task runs. It must stay available to this app."))
         updatePhotoLabel()
 
         dimRow = SliderRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, existing.bgDim?.toFloat(), "%",
             optional = true, showInput = false, default = 35f,
             format = { "${it.roundToInt()}%" }) { schedulePreview() }
-        content.addView(dimRow)
+        photoPage.addView(dimRow)
 
-        // Refresh interval.
-        content.addView(heading("Refresh"))
-        refreshRow = SliderRow(
-            this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(), Prefs.REFRESH_MAX.toFloat(),
-            Prefs.REFRESH_STEP.toFloat(), existing.refreshMin?.toFloat(), "min",
-            optional = true, showInput = false, default = 60f,
-            format = { "${it.roundToInt()} min" },
-        ) { schedulePreview() }
-        content.addView(refreshRow)
-        content.addView(note("The wallpaper also refreshes when it becomes visible."))
-
-        // Save / cancel.
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(24), 0, 0)
-        }
-        val cancel = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Cancel"
-            setOnClickListener {
-                setResult(RESULT_CANCELED)
-                finish()
-            }
-        }
-        val save = MaterialButton(this).apply {
-            text = "Save"
-            setOnClickListener { saveAndFinish() }
-        }
-        buttons.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
-        buttons.addView(save, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-        content.addView(buttons)
-
-        val scroll = ScrollView(this).apply { addView(content) }
-        setContentView(scroll)
+        setContentView(root)
         previewImg.doOnLayout { schedulePreview() }
         previewImg.post { schedulePreview() }
 
         // targetSdk 35 enforces edge-to-edge on Android 15; keep the form clear of the system bars
         // (and the keyboard) instead of drawing underneath them.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
+            v.setPadding(dp(20), dp(16) + bars.top, dp(20), dp(8) + maxOf(bars.bottom, ime.bottom))
             insets
         }
+    }
+
+    /** Map controls and Earth controls are mutually exclusive, like in the app settings. */
+    private fun syncTypeSections(mapStyleSection: LinearLayout, earthSection: LinearLayout) {
+        val isEarth = earth == true
+        mapStyleSection.visibility = if (isEarth) View.GONE else View.VISIBLE
+        earthSection.visibility = if (isEarth) View.VISIBLE else View.GONE
     }
 
     /** Current app settings with this action's changes applied, used only for the preview. */
@@ -374,6 +466,17 @@ class TaskerEditActivity : AppCompatActivity() {
         spinRow.value()?.let { s = s.copy(spin = it.coerceIn(-70f, 70f)) }
         refreshRow.value()?.let { s = s.copy(refreshMin = it.roundToInt()) }
         dimRow.value()?.let { s = s.copy(bgDim = it.roundToInt()) }
+        overlayDetails?.let { s = s.copy(overlayDetails = it) }
+        overlayStyle?.let { s = s.copy(overlayStyle = it) }
+        overlayPosition?.let { s = s.copy(overlayPosition = it) }
+        overlayShowName?.let { s = s.copy(overlayShowName = it) }
+        overlayShowCoords?.let { s = s.copy(overlayShowCoords = it) }
+        overlayShowUpdated?.let { s = s.copy(overlayShowUpdated = it) }
+        overlayShowStyle?.let { s = s.copy(overlayShowStyle = it) }
+        weatherEnabled?.let { s = s.copy(weatherEnabled = it) }
+        weatherProvider?.let { s = s.copy(weatherProvider = it) }
+        weatherUnit?.let { s = s.copy(weatherUnit = it) }
+        weatherPosition?.let { s = s.copy(weatherPosition = it) }
         // A photo picked here is imported when the task runs, so the preview keeps the current one.
         return s
     }
@@ -404,6 +507,17 @@ class TaskerEditActivity : AppCompatActivity() {
             bgDim = dimRow.value()?.roundToInt(),
             photoUri = photoUri.takeUnless { clearPhoto },
             clearPhoto = clearPhoto,
+            overlayDetails = overlayDetails,
+            overlayStyle = overlayStyle,
+            overlayPosition = overlayPosition,
+            overlayShowName = overlayShowName,
+            overlayShowCoords = overlayShowCoords,
+            overlayShowUpdated = overlayShowUpdated,
+            overlayShowStyle = overlayShowStyle,
+            weatherEnabled = weatherEnabled,
+            weatherProvider = weatherProvider,
+            weatherUnit = weatherUnit,
+            weatherPosition = weatherPosition,
         )
         val result = Intent().apply {
             putExtra(
@@ -443,6 +557,13 @@ class TaskerEditActivity : AppCompatActivity() {
         return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "selected photo"
     }
 
+    // ------------------------------------------------------------------ small builders
+
+    private fun page() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(24))
+    }
+
     private fun heading(text: String) = TextView(this).apply {
         this.text = text
         setTextAppearance(M.style.TextAppearance_Material3_TitleMedium)
@@ -473,5 +594,30 @@ class TaskerEditActivity : AppCompatActivity() {
     ) = RadioGroup(this).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         buttons.forEach { addView(it) }
+    }
+
+    /** Unchanged / On / Off radio row for an optional boolean. */
+    private fun triBool(text: String, initial: Boolean?, onChange: (Boolean?) -> Unit): LinearLayout {
+        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrap.addView(label(text))
+        val keep = radio("Unchanged")
+        val on = radio("On")
+        val off = radio("Off")
+        val g = group(keep, on, off)
+        when (initial) {
+            null -> g.check(keep.id)
+            true -> g.check(on.id)
+            false -> g.check(off.id)
+        }
+        g.setOnCheckedChangeListener { _, id ->
+            onChange(when (id) {
+                on.id -> true
+                off.id -> false
+                else -> null
+            })
+            schedulePreview()
+        }
+        wrap.addView(g)
+        return wrap
     }
 }

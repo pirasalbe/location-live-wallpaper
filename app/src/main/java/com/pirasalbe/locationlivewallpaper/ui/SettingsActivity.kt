@@ -88,6 +88,16 @@ class SettingsActivity : AppCompatActivity() {
     private var overlayShowCoords = true
     private var overlayShowUpdated = true
     private var overlayShowStyle = true
+    private var overlayOffsetX = 0
+    private var overlayOffsetY = 0
+    private var weatherEnabled = false
+    private var weatherProvider = WeatherProvider.OPEN_METEO
+    private var weatherUnit = TempUnit.CELSIUS
+    private var weatherPosition = OverlayPosition.TOP_END
+    private var weatherOffsetX = 0
+    private var weatherOffsetY = 0
+    private var weatherRefreshMin = 0
+    private var openWeatherKey = ""
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewFrame: FrameLayout
@@ -146,6 +156,12 @@ class SettingsActivity : AppCompatActivity() {
         overlayPosition = s.overlayPosition; overlayShowName = s.overlayShowName
         overlayShowCoords = s.overlayShowCoords; overlayShowUpdated = s.overlayShowUpdated
         overlayShowStyle = s.overlayShowStyle
+        overlayOffsetX = s.overlayOffsetX; overlayOffsetY = s.overlayOffsetY
+        weatherEnabled = s.weatherEnabled; weatherProvider = s.weatherProvider
+        weatherUnit = s.weatherUnit; weatherPosition = s.weatherPosition
+        weatherOffsetX = s.weatherOffsetX; weatherOffsetY = s.weatherOffsetY
+        weatherRefreshMin = s.weatherRefreshMin
+        openWeatherKey = s.openWeatherKey
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -587,6 +603,59 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(switchRow("Map style", overlayShowStyle) { overlayShowStyle = it; schedulePreview() })
         content.addView(body("Updated time and map style share one line; each can be turned off on its own."))
 
+        content.addView(label("Fine position (details box)"))
+        content.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, overlayOffsetX.toFloat(), "dp",
+            format = { it.roundToInt().toString() }) { overlayOffsetX = it?.roundToInt() ?: 0; schedulePreview() })
+        content.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, overlayOffsetY.toFloat(), "dp",
+            format = { it.roundToInt().toString() }) { overlayOffsetY = it?.roundToInt() ?: 0; schedulePreview() })
+
+        content.addView(title("Weather"))
+        content.addView(body("A second overlay with the current weather icon and temperature, placed independently from the details box."))
+        content.addView(switchRow("Show weather", weatherEnabled) { weatherEnabled = it; schedulePreview() })
+        content.addView(label("Provider"))
+        content.addView(dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider) {
+            weatherProvider = it ?: weatherProvider; schedulePreview()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        content.addView(body("Open-Meteo is free and needs no key. OpenWeatherMap needs an API key in Map & Location."))
+        content.addView(label("Temperature unit"))
+        val unitGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        val unitC = toggleButton("°C")
+        val unitF = toggleButton("°F")
+        unitGroup.addView(unitC); unitGroup.addView(unitF)
+        unitGroup.check(if (weatherUnit == TempUnit.FAHRENHEIT) unitF.id else unitC.id)
+        unitGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            weatherUnit = if (checkedId == unitF.id) TempUnit.FAHRENHEIT else TempUnit.CELSIUS
+            schedulePreview()
+        }
+        content.addView(unitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        val weatherRefreshRow = SliderRow(this, "Weather refresh interval", Prefs.REFRESH_MIN.toFloat(),
+            Prefs.REFRESH_MAX.toFloat(), Prefs.REFRESH_STEP.toFloat(),
+            (if (weatherRefreshMin > 0) weatherRefreshMin else refreshMin).toFloat(), "min",
+            format = { it.roundToInt().toString() }) {
+            it?.let { value -> weatherRefreshMin = value.roundToInt(); schedulePreview() }
+        }
+        weatherRefreshRow.visibility = if (weatherRefreshMin == 0) View.GONE else View.VISIBLE
+        val followWeather = switchRow("Refresh weather with wallpaper", weatherRefreshMin == 0) { follow ->
+            weatherRefreshMin = if (follow) 0 else weatherRefreshRow.value()?.roundToInt() ?: Prefs.REFRESH_MIN
+            weatherRefreshRow.visibility = if (follow) View.GONE else View.VISIBLE
+            schedulePreview()
+        }
+        content.addView(followWeather, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(weatherRefreshRow)
+        content.addView(body("When following, weather updates together with the wallpaper refresh interval. Turn the switch off to set a separate rate."))
+        content.addView(label("Position"))
+        content.addView(dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
+            weatherPosition = it ?: weatherPosition; schedulePreview()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        content.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, weatherOffsetX.toFloat(), "dp",
+            format = { it.roundToInt().toString() }) { weatherOffsetX = it?.roundToInt() ?: 0; schedulePreview() })
+        content.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, weatherOffsetY.toFloat(), "dp",
+            format = { it.roundToInt().toString() }) { weatherOffsetY = it?.roundToInt() ?: 0; schedulePreview() })
+
         return pageScroll(content)
     }
 
@@ -615,6 +684,22 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(cartoKeySection)
         maptilerKeySection = keyProviderSection(KeyProvider.MAPTILER, maptilerKey) { maptilerKey = it; schedulePreview() }
         content.addView(maptilerKeySection)
+
+        content.addView(title("Weather API key"))
+        val weatherKeyBox = TextInputLayout(this).apply {
+            hint = "OpenWeatherMap API key"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+        }
+        val weatherKeyInput = TextInputEditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setText(openWeatherKey)
+        }
+        weatherKeyBox.addView(weatherKeyInput)
+        content.addView(weatherKeyBox)
+        content.addView(body("Only needed when the weather overlay uses OpenWeatherMap. Create a free key at openweathermap.org, then paste it here. Open-Meteo needs no key."))
+        weatherKeyInput.doAfterTextChanged { openWeatherKey = it?.toString() ?: ""; schedulePreview() }
 
         return pageScroll(content).also { keysScroll = it }
     }
@@ -793,6 +878,12 @@ class SettingsActivity : AppCompatActivity() {
         overlayPosition = overlayPosition, overlayShowName = overlayShowName,
         overlayShowCoords = overlayShowCoords, overlayShowUpdated = overlayShowUpdated,
         overlayShowStyle = overlayShowStyle,
+        overlayOffsetX = overlayOffsetX, overlayOffsetY = overlayOffsetY,
+        weatherEnabled = weatherEnabled, weatherProvider = weatherProvider,
+        weatherUnit = weatherUnit, weatherPosition = weatherPosition,
+        weatherOffsetX = weatherOffsetX, weatherOffsetY = weatherOffsetY,
+        weatherRefreshMin = weatherRefreshMin,
+        openWeatherKey = openWeatherKey.trim(),
     )
 
     private fun effectiveStyle(): MapStyle = when (styleSelection) {
@@ -916,6 +1007,7 @@ class SettingsActivity : AppCompatActivity() {
         updatePreviewLabel()
         syncKeysStatus()
         scheduleAutoSave()
+        Weather.maybeRefresh(this, Loc.stored(this) ?: Loc.sample())
         val fullscreen = previewExpanded
         preview.schedule(fullscreen) {
             currentSettings().let { s ->

@@ -41,6 +41,21 @@ data class TaskerConfig(
     val bgDim: Int? = null,
     val photoUri: String? = null,
     val clearPhoto: Boolean = false,
+    /** When true this action only asks the wallpaper to fetch a new location fix. */
+    val refreshLocation: Boolean = false,
+    // Overlay details box
+    val overlayDetails: OverlayDetails? = null,
+    val overlayStyle: OverlayStyle? = null,
+    val overlayPosition: OverlayPosition? = null,
+    val overlayShowName: Boolean? = null,
+    val overlayShowCoords: Boolean? = null,
+    val overlayShowUpdated: Boolean? = null,
+    val overlayShowStyle: Boolean? = null,
+    // Weather overlay
+    val weatherEnabled: Boolean? = null,
+    val weatherProvider: WeatherProvider? = null,
+    val weatherUnit: TempUnit? = null,
+    val weatherPosition: OverlayPosition? = null,
 ) {
     fun toJson(): String {
         val o = JSONObject()
@@ -58,10 +73,23 @@ data class TaskerConfig(
         bgDim?.let { o.put("bgDim", it) }
         photoUri?.let { o.put("photo", it) }
         if (clearPhoto) o.put("clearPhoto", true)
+        if (refreshLocation) o.put("refresh", true)
+        overlayDetails?.let { o.put("overlayDetails", it.name) }
+        overlayStyle?.let { o.put("overlayStyle", it.name) }
+        overlayPosition?.let { o.put("overlayPosition", it.name) }
+        overlayShowName?.let { o.put("overlayName", it) }
+        overlayShowCoords?.let { o.put("overlayCoords", it) }
+        overlayShowUpdated?.let { o.put("overlayUpdated", it) }
+        overlayShowStyle?.let { o.put("overlayStyleLine", it) }
+        weatherEnabled?.let { o.put("weather", it) }
+        weatherProvider?.let { o.put("weatherProvider", it.name) }
+        weatherUnit?.let { o.put("weatherUnit", it.name) }
+        weatherPosition?.let { o.put("weatherPosition", it.name) }
         return o.toString()
     }
 
     fun blurb(): String {
+        if (refreshLocation) return "Refresh location"
         val parts = mutableListOf<String>()
         earth?.let { parts += if (it) "Earth" else "Map" }
         style?.let { parts += it.label }
@@ -75,6 +103,8 @@ data class TaskerConfig(
         bgDim?.let { parts += "dim ${it}%" }
         photoUri?.let { parts += "photo" }
         if (clearPhoto) parts += "clear photo"
+        overlayDetails?.let { parts += "details ${it.name.lowercase()}" }
+        weatherEnabled?.let { parts += if (it) "weather on" else "weather off" }
         val text = if (parts.isEmpty()) "No changes" else parts.joinToString(" · ")
         return if (text.length <= 120) text else text.take(117) + "…"
     }
@@ -84,6 +114,12 @@ data class TaskerConfig(
      * re-sampled only when the backdrop photo was actually changed/removed.
      */
     fun apply(c: Context) {
+        if (refreshLocation) {
+            // Fetch a new fix and let the running wallpaper redraw; no settings change.
+            Loc.get(c, true)
+            WallpaperBus.request()
+            return
+        }
         var s = Prefs.load(c)
         earth?.let { s = s.copy(earth = it) }
         style?.let { s = s.copy(style = it) }
@@ -97,6 +133,17 @@ data class TaskerConfig(
         spin?.let { s = s.copy(spin = it.coerceIn(-70f, 70f)) }
         refreshMin?.let { s = s.copy(refreshMin = it.coerceIn(Prefs.REFRESH_MIN, Prefs.REFRESH_MAX)) }
         bgDim?.let { s = s.copy(bgDim = it.coerceIn(0, Prefs.BG_DIM_MAX)) }
+        overlayDetails?.let { s = s.copy(overlayDetails = it) }
+        overlayStyle?.let { s = s.copy(overlayStyle = it) }
+        overlayPosition?.let { s = s.copy(overlayPosition = it) }
+        overlayShowName?.let { s = s.copy(overlayShowName = it) }
+        overlayShowCoords?.let { s = s.copy(overlayShowCoords = it) }
+        overlayShowUpdated?.let { s = s.copy(overlayShowUpdated = it) }
+        overlayShowStyle?.let { s = s.copy(overlayShowStyle = it) }
+        weatherEnabled?.let { s = s.copy(weatherEnabled = it) }
+        weatherProvider?.let { s = s.copy(weatherProvider = it) }
+        weatherUnit?.let { s = s.copy(weatherUnit = it) }
+        weatherPosition?.let { s = s.copy(weatherPosition = it) }
         Prefs.save(c, s)
 
         var photoChanged = false
@@ -143,6 +190,14 @@ data class TaskerConfig(
                     return values.firstOrNull { it.name.equals(name, ignoreCase = true) }
                 }
 
+                fun boolOrNull(key: String): Boolean? =
+                    if (o.has(key) && !o.isNull(key)) o.optBoolean(key) else null
+
+                fun <T : Enum<T>> enumOrNull(key: String, values: List<T>): T? {
+                    val name = o.optString(key, "").takeIf { it.isNotBlank() } ?: return null
+                    return values.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                }
+
                 TaskerConfig(
                     earth = bool("earth"),
                     style = enum("style", MapStyle.entries.toTypedArray()),
@@ -158,6 +213,18 @@ data class TaskerConfig(
                     bgDim = int("bgDim")?.coerceIn(0, Prefs.BG_DIM_MAX),
                     photoUri = o.optString("photo", "").takeIf { it.isNotBlank() },
                     clearPhoto = o.optBoolean("clearPhoto", false),
+                    refreshLocation = o.optBoolean("refresh", false),
+                    overlayDetails = enumOrNull("overlayDetails", OverlayDetails.entries),
+                    overlayStyle = enumOrNull("overlayStyle", OverlayStyle.entries),
+                    overlayPosition = enumOrNull("overlayPosition", OverlayPosition.entries),
+                    overlayShowName = boolOrNull("overlayName"),
+                    overlayShowCoords = boolOrNull("overlayCoords"),
+                    overlayShowUpdated = boolOrNull("overlayUpdated"),
+                    overlayShowStyle = boolOrNull("overlayStyleLine"),
+                    weatherEnabled = boolOrNull("weather"),
+                    weatherProvider = enumOrNull("weatherProvider", WeatherProvider.entries),
+                    weatherUnit = enumOrNull("weatherUnit", TempUnit.entries),
+                    weatherPosition = enumOrNull("weatherPosition", OverlayPosition.entries),
                 )
             }.getOrDefault(TaskerConfig())
         }

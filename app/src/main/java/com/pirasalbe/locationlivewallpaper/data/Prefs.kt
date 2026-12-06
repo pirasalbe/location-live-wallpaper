@@ -66,6 +66,17 @@ enum class OverlayPosition(val label: String) {
     TOP_END("Top right"),
 }
 
+/** Source of the current temperature shown by the weather overlay. */
+enum class WeatherProvider(val label: String) {
+    OPEN_METEO("Open-Meteo (free)"),
+    OPEN_WEATHER_MAP("OpenWeatherMap (API key)"),
+}
+
+enum class TempUnit(val label: String) {
+    CELSIUS("°C"),
+    FAHRENHEIT("°F"),
+}
+
 enum class MapStyle(
     val label: String,
     val url: String,
@@ -125,6 +136,19 @@ data class Settings(
     val overlayShowCoords: Boolean = true,
     val overlayShowUpdated: Boolean = true,
     val overlayShowStyle: Boolean = true,
+    /** Manual nudges (dp) applied on top of the preset anchor of each overlay. */
+    val overlayOffsetX: Int = 0,
+    val overlayOffsetY: Int = 0,
+    /** Second overlay: current weather icon + temperature. */
+    val weatherEnabled: Boolean = false,
+    val weatherProvider: WeatherProvider = WeatherProvider.OPEN_METEO,
+    val weatherUnit: TempUnit = TempUnit.CELSIUS,
+    val weatherPosition: OverlayPosition = OverlayPosition.TOP_END,
+    val weatherOffsetX: Int = 0,
+    val weatherOffsetY: Int = 0,
+    /** 0 = refresh weather together with the wallpaper; otherwise minutes between weather updates. */
+    val weatherRefreshMin: Int = 0,
+    val openWeatherKey: String = "",
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -179,6 +203,16 @@ object Prefs {
             overlayShowCoords = p.getBoolean("overlayCoords", true),
             overlayShowUpdated = p.getBoolean("overlayUpdated", true),
             overlayShowStyle = p.getBoolean("overlayStyleLine", true),
+            overlayOffsetX = p.getInt("overlayOffsetX", 0),
+            overlayOffsetY = p.getInt("overlayOffsetY", 0),
+            weatherEnabled = p.getBoolean("weather", false),
+            weatherProvider = WeatherProvider.entries[p.getInt("weatherProvider", 0).coerceIn(0, WeatherProvider.entries.size - 1)],
+            weatherUnit = TempUnit.entries[p.getInt("weatherUnit", 0).coerceIn(0, TempUnit.entries.size - 1)],
+            weatherPosition = OverlayPosition.entries[p.getInt("weatherPosition", 5).coerceIn(0, OverlayPosition.entries.size - 1)],
+            weatherOffsetX = p.getInt("weatherOffsetX", 0),
+            weatherOffsetY = p.getInt("weatherOffsetY", 0),
+            weatherRefreshMin = p.getInt("weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
+            openWeatherKey = p.getString("openWeatherKey", "") ?: "",
         )
     }
 
@@ -198,6 +232,16 @@ object Prefs {
         .putBoolean("overlayCoords", s.overlayShowCoords)
         .putBoolean("overlayUpdated", s.overlayShowUpdated)
         .putBoolean("overlayStyleLine", s.overlayShowStyle)
+        .putInt("overlayOffsetX", s.overlayOffsetX)
+        .putInt("overlayOffsetY", s.overlayOffsetY)
+        .putBoolean("weather", s.weatherEnabled)
+        .putInt("weatherProvider", s.weatherProvider.ordinal)
+        .putInt("weatherUnit", s.weatherUnit.ordinal)
+        .putInt("weatherPosition", s.weatherPosition.ordinal)
+        .putInt("weatherOffsetX", s.weatherOffsetX)
+        .putInt("weatherOffsetY", s.weatherOffsetY)
+        .putInt("weatherRefresh", s.weatherRefreshMin)
+        .putString("openWeatherKey", s.openWeatherKey)
         .putLong("settingsStamp", stamp(c) + 1)
         .remove("apiKey").apply()
 

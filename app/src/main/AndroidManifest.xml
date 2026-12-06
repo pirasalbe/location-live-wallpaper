@@ -16,6 +16,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".ui.TaskerRefreshActivity" android:exported="true"
+            android:label="@string/tasker_refresh_name"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@style/Theme.App">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
         <activity android:name=".ui.TaskerEditActivity" android:exported="true"
             android:label="@string/tasker_plugin_name"
             android:icon="@mipmap/ic_launcher"

@@ -61,7 +61,7 @@ object Render {
         if (s.earth) Globe.draw(c, cv, w, h, s, f)
         else MapTiles.draw(c, cv, w, h, s, f, st, cls, u, dark,
             fillBackground = !hasPhoto, blend = blend)
-        Overlay.draw(cv, w, h, u, cls, f, dark, s, st)
+        Overlay.draw(c, cv, w, h, u, cls, f, dark, s, st)
     }
 }
 
@@ -170,7 +170,7 @@ object Globe {
 }
 
 object Overlay {
-    fun draw(cv: Canvas, w: Int, h: Int, u: Float, cls: Int, f: Fix, dark: Boolean, s: Settings, st: MapStyle) {
+    fun draw(c: Context, cv: Canvas, w: Int, h: Int, u: Float, cls: Int, f: Fix, dark: Boolean, s: Settings, st: MapStyle) {
         val cx = w / 2f; val cy = h / 2f
         val r = (if (cls == 1) 6f else 8f) * u
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -178,6 +178,12 @@ object Overlay {
         p.color = (accent and 0xFFFFFF) or 0x44000000; cv.drawCircle(cx, cy, r * 2.6f, p)
         p.color = Color.WHITE; cv.drawCircle(cx, cy, r + 2 * u, p)
         p.color = accent; cv.drawCircle(cx, cy, r, p)
+
+        drawDetails(cv, w, h, u, cls, f, dark, s, st, p)
+        if (s.weatherEnabled) drawWeather(c, cv, w, h, u, dark, s, p)
+    }
+
+    private fun drawDetails(cv: Canvas, w: Int, h: Int, u: Float, cls: Int, f: Fix, dark: Boolean, s: Settings, st: MapStyle, p: Paint) {
         val provider = st.keyProvider
         val needsKey = !s.earth && provider != null && s.key(provider).isBlank()
         // A missing key is always called out, even when details are off or the screen is small.
@@ -213,23 +219,127 @@ object Overlay {
         val lh = 17f * u
         val boxW = (widths.max() + 24 * u).coerceAtMost(w - 2 * margin)
         val boxH = lh * shown.size + 14 * u
-        val l = when (s.overlayPosition) {
+        val rect = anchored(w, h, boxW, boxH, s.overlayPosition, margin, s.overlayOffsetX * u, s.overlayOffsetY * u)
+        p.style = Paint.Style.FILL
+        p.color = boxColor(s.overlayStyle, dark)
+        cv.drawRoundRect(rect, 16 * u, 16 * u, p)
+        tp.color = textColor(dark)
+        shown.forEachIndexed { i, txt -> style(i); cv.drawText(txt, rect.left + 12 * u, rect.top + 7 * u + lh * (i + 0.8f), tp) }
+    }
+
+    private fun drawWeather(c: Context, cv: Canvas, w: Int, h: Int, u: Float, dark: Boolean, s: Settings, p: Paint) {
+        val data = Weather.cached(c) ?: return
+        val temp = Weather.formatTemp(data.tempC, s.weatherUnit)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 14f * u
+            isFakeBoldText = true
+            color = textColor(dark)
+        }
+        val margin = 12 * u
+        val padH = 12 * u
+        val icon = 17f * u
+        val gap = 7 * u
+        val textW = tp.measureText(temp)
+        val boxW = padH * 2 + icon + gap + textW
+        val boxH = 30f * u
+        val rect = anchored(w, h, boxW, boxH, s.weatherPosition, margin, s.weatherOffsetX * u, s.weatherOffsetY * u)
+        p.style = Paint.Style.FILL
+        p.color = boxColor(s.overlayStyle, dark)
+        cv.drawRoundRect(rect, boxH / 2, boxH / 2, p)
+        val iconCx = rect.left + padH + icon / 2
+        val iconCy = rect.centerY()
+        drawWeatherIcon(cv, iconCx, iconCy, icon, data.condition, tp.color, p)
+        cv.drawText(temp, iconCx + icon / 2 + gap, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
+    }
+
+    /** Places a box at one of the six anchors, then applies the manual offset and clamps it. */
+    private fun anchored(w: Int, h: Int, boxW: Float, boxH: Float, pos: OverlayPosition, margin: Float, offX: Float, offY: Float): RectF {
+        val cx = w / 2f
+        var l = when (pos) {
             OverlayPosition.BOTTOM_START, OverlayPosition.TOP_START -> margin
             OverlayPosition.BOTTOM_END, OverlayPosition.TOP_END -> w - boxW - margin
             else -> cx - boxW / 2
         }
-        val t = when (s.overlayPosition) {
+        var t = when (pos) {
             OverlayPosition.TOP_CENTER, OverlayPosition.TOP_START, OverlayPosition.TOP_END -> margin
             else -> h - boxH - margin
         }
-        p.color = when {
-            s.overlayStyle == OverlayStyle.SOLID ->
-                if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt()
-            dark -> 0xCC1C1B1F.toInt()
-            else -> 0xE6FFFFFF.toInt()
+        l = (l + offX).coerceIn(margin, (w - boxW - margin).coerceAtLeast(margin))
+        t = (t + offY).coerceIn(margin, (h - boxH - margin).coerceAtLeast(margin))
+        return RectF(l, t, l + boxW, t + boxH)
+    }
+
+    private fun boxColor(style: OverlayStyle, dark: Boolean): Int = when {
+        style == OverlayStyle.SOLID -> if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt()
+        dark -> 0xCC1C1B1F.toInt()
+        else -> 0xE6FFFFFF.toInt()
+    }
+
+    private fun textColor(dark: Boolean) = if (dark) Color.WHITE else 0xFF1C1B1F.toInt()
+
+    /** Simple vector weather glyphs drawn with canvas primitives (no bitmap assets). */
+    private fun drawWeatherIcon(cv: Canvas, cx: Float, cy: Float, size: Float, cond: Weather.Condition, color: Int, p: Paint) {
+        p.style = Paint.Style.FILL
+        p.color = color
+        p.strokeWidth = size * 0.09f
+        val r = size * 0.2f
+        fun cloud(dy: Float = 0f) {
+            p.style = Paint.Style.FILL
+            cv.drawCircle(cx - r * 0.9f, cy + dy + r * 0.4f, r * 0.85f, p)
+            cv.drawCircle(cx, cy + dy, r * 1.15f, p)
+            cv.drawCircle(cx + r * 1.1f, cy + dy + r * 0.35f, r * 0.8f, p)
+            cv.drawRoundRect(RectF(cx - r * 1.7f, cy + dy + r * 0.25f, cx + r * 1.6f, cy + dy + r * 1.05f), r * 0.6f, r * 0.6f, p)
         }
-        cv.drawRoundRect(RectF(l, t, l + boxW, t + boxH), 16 * u, 16 * u, p)
-        tp.color = if (dark) Color.WHITE else 0xFF1C1B1F.toInt()
-        shown.forEachIndexed { i, txt -> style(i); cv.drawText(txt, l + 12 * u, t + 7 * u + lh * (i + 0.8f), tp) }
+        fun sun() {
+            p.style = Paint.Style.STROKE
+            cv.drawCircle(cx, cy, r, p)
+            p.style = Paint.Style.FILL
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val x0 = cx + cos(a).toFloat() * r * 1.35f; val y0 = cy + sin(a).toFloat() * r * 1.35f
+                val x1 = cx + cos(a).toFloat() * r * 1.75f; val y1 = cy + sin(a).toFloat() * r * 1.75f
+                cv.drawLine(x0, y0, x1, y1, p)
+            }
+        }
+        when (cond) {
+            Weather.Condition.CLEAR -> sun()
+            Weather.Condition.PARTLY -> {
+                p.style = Paint.Style.STROKE
+                cv.drawCircle(cx - r * 0.7f, cy - r * 0.7f, r * 0.7f, p)
+                cloud(dy = r * 0.3f)
+            }
+            Weather.Condition.CLOUD -> cloud()
+            Weather.Condition.RAIN -> {
+                cloud(dy = -r * 0.3f)
+                p.style = Paint.Style.STROKE
+                for (i in -1..1) cv.drawLine(cx + i * r, cy + r * 1.3f, cx + i * r - r * 0.3f, cy + r * 2.0f, p)
+            }
+            Weather.Condition.SNOW -> {
+                cloud(dy = -r * 0.3f)
+                p.style = Paint.Style.STROKE
+                for (i in -1..1) {
+                    val x = cx + i * r; val y = cy + r * 1.6f
+                    cv.drawLine(x - r * 0.25f, y, x + r * 0.25f, y, p)
+                    cv.drawLine(x, y - r * 0.25f, x, y + r * 0.25f, p)
+                }
+            }
+            Weather.Condition.THUNDER -> {
+                cloud(dy = -r * 0.3f)
+                p.style = Paint.Style.FILL
+                cv.drawPath(Path().apply {
+                    moveTo(cx + r * 0.2f, cy + r * 1.1f)
+                    lineTo(cx - r * 0.5f, cy + r * 2.0f)
+                    lineTo(cx + r * 0.05f, cy + r * 2.0f)
+                    lineTo(cx - r * 0.25f, cy + r * 2.7f)
+                    lineTo(cx + r * 0.7f, cy + r * 1.7f)
+                    lineTo(cx + r * 0.15f, cy + r * 1.7f)
+                    close()
+                }, p)
+            }
+            Weather.Condition.FOG -> {
+                p.style = Paint.Style.STROKE
+                for (i in -1..1) cv.drawLine(cx - r * 1.6f, cy + i * r * 0.8f, cx + r * 1.6f, cy + i * r * 0.8f, p)
+            }
+        }
     }
 }

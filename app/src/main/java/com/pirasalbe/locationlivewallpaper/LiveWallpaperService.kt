@@ -25,6 +25,8 @@ import com.pirasalbe.locationlivewallpaper.data.*
  */
 object WallpaperBus {
     @Volatile var refresh: (() -> Unit)? = null
+    /** Cheap redraw with the current data, used when background work (weather) completes. */
+    @Volatile var redraw: (() -> Unit)? = null
     @Volatile var colorsChanged: (() -> Unit)? = null
     fun request() = refresh?.invoke()
 }
@@ -49,6 +51,7 @@ class LiveWallpaperService : WallpaperService() {
         @Volatile private var height = 0
 
         private val refreshAction: () -> Unit = { render(fresh = true) }
+        private val redrawAction: () -> Unit = { render(fresh = false) }
         private val colorsAction: () -> Unit = {
             handler.post {
                 // Record the key here too, so maybeNotifyColors() does not fire a redundant second
@@ -79,6 +82,7 @@ class LiveWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             lastColorsKey = Background.sourceKey(applicationContext)
             WallpaperBus.refresh = refreshAction
+            WallpaperBus.redraw = redrawAction
             WallpaperBus.colorsChanged = colorsAction
             ContextCompat.registerReceiver(
                 this@LiveWallpaperService, configReceiver,
@@ -90,6 +94,7 @@ class LiveWallpaperService : WallpaperService() {
             destroyed = true
             // Don't clobber a newer engine that was created before this one was torn down.
             if (WallpaperBus.refresh === refreshAction) WallpaperBus.refresh = null
+            if (WallpaperBus.redraw === redrawAction) WallpaperBus.redraw = null
             if (WallpaperBus.colorsChanged === colorsAction) WallpaperBus.colorsChanged = null
             runCatching { this@LiveWallpaperService.unregisterReceiver(configReceiver) }
             handler.removeCallbacksAndMessages(null)
@@ -150,6 +155,7 @@ class LiveWallpaperService : WallpaperService() {
             worker.execute {
                 if (destroyed || my != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
+                Weather.maybeRefresh(app, fix)
                 val bitmap = runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
                     .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
                     .getOrNull() ?: return@execute

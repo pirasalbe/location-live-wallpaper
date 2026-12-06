@@ -40,6 +40,16 @@ object ConfigIO {
             .put("overlayCoords", s.overlayShowCoords)
             .put("overlayUpdated", s.overlayShowUpdated)
             .put("overlayStyleLine", s.overlayShowStyle)
+            .put("overlayOffsetX", s.overlayOffsetX)
+            .put("overlayOffsetY", s.overlayOffsetY)
+            .put("weatherEnabled", s.weatherEnabled)
+            .put("weatherProvider", s.weatherProvider.name)
+            .put("weatherUnit", s.weatherUnit.name)
+            .put("weatherPosition", s.weatherPosition.name)
+            .put("weatherOffsetX", s.weatherOffsetX)
+            .put("weatherOffsetY", s.weatherOffsetY)
+            .put("weatherRefreshMin", s.weatherRefreshMin)
+            .put("openWeatherKey", s.openWeatherKey)
         return JSONObject()
             .put("app", APP_ID)
             .put("format", FORMAT)
@@ -86,6 +96,16 @@ object ConfigIO {
             overlayShowCoords = o.optBoolean("overlayCoords", current.overlayShowCoords),
             overlayShowUpdated = o.optBoolean("overlayUpdated", current.overlayShowUpdated),
             overlayShowStyle = o.optBoolean("overlayStyleLine", current.overlayShowStyle),
+            overlayOffsetX = o.optInt("overlayOffsetX", current.overlayOffsetX).coerceIn(-100, 100),
+            overlayOffsetY = o.optInt("overlayOffsetY", current.overlayOffsetY).coerceIn(-100, 100),
+            weatherEnabled = o.optBoolean("weatherEnabled", current.weatherEnabled),
+            weatherProvider = enumOf(text("weatherProvider"), WeatherProvider.entries.toTypedArray(), current.weatherProvider),
+            weatherUnit = enumOf(text("weatherUnit"), TempUnit.entries.toTypedArray(), current.weatherUnit),
+            weatherPosition = enumOf(text("weatherPosition"), OverlayPosition.entries.toTypedArray(), current.weatherPosition),
+            weatherOffsetX = o.optInt("weatherOffsetX", current.weatherOffsetX).coerceIn(-100, 100),
+            weatherOffsetY = o.optInt("weatherOffsetY", current.weatherOffsetY).coerceIn(-100, 100),
+            weatherRefreshMin = o.optInt("weatherRefreshMin", current.weatherRefreshMin).coerceIn(0, Prefs.REFRESH_MAX),
+            openWeatherKey = o.optString("openWeatherKey", current.openWeatherKey),
         )
         Prefs.save(c, next)
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")

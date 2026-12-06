@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Location Live Wallpaper</string>
     <string name="tasker_plugin_name">Location Live Wallpaper</string>
+    <string name="tasker_refresh_name">Location Live Wallpaper: Refresh location</string>
     <string name="wallpaper_description">Shows your current location on a map or the Earth, optionally over your own photo.</string>
 </resources>
