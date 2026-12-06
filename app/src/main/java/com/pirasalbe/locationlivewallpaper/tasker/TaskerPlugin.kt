@@ -56,6 +56,11 @@ data class TaskerConfig(
     val weatherProvider: WeatherProvider? = null,
     val weatherUnit: TempUnit? = null,
     val weatherPosition: OverlayPosition? = null,
+    // Manual position offsets (dp) for both overlays
+    val overlayOffsetX: Int? = null,
+    val overlayOffsetY: Int? = null,
+    val weatherOffsetX: Int? = null,
+    val weatherOffsetY: Int? = null,
 ) {
     fun toJson(): String {
         val o = JSONObject()
@@ -85,6 +90,10 @@ data class TaskerConfig(
         weatherProvider?.let { o.put("weatherProvider", it.name) }
         weatherUnit?.let { o.put("weatherUnit", it.name) }
         weatherPosition?.let { o.put("weatherPosition", it.name) }
+        overlayOffsetX?.let { o.put("overlayOffsetX", it) }
+        overlayOffsetY?.let { o.put("overlayOffsetY", it) }
+        weatherOffsetX?.let { o.put("weatherOffsetX", it) }
+        weatherOffsetY?.let { o.put("weatherOffsetY", it) }
         return o.toString()
     }
 
@@ -144,6 +153,10 @@ data class TaskerConfig(
         weatherProvider?.let { s = s.copy(weatherProvider = it) }
         weatherUnit?.let { s = s.copy(weatherUnit = it) }
         weatherPosition?.let { s = s.copy(weatherPosition = it) }
+        overlayOffsetX?.let { s = s.copy(overlayOffsetX = it.coerceIn(-100, 100)) }
+        overlayOffsetY?.let { s = s.copy(overlayOffsetY = it.coerceIn(-100, 100)) }
+        weatherOffsetX?.let { s = s.copy(weatherOffsetX = it.coerceIn(-100, 100)) }
+        weatherOffsetY?.let { s = s.copy(weatherOffsetY = it.coerceIn(-100, 100)) }
         Prefs.save(c, s)
 
         var photoChanged = false
@@ -225,6 +238,10 @@ data class TaskerConfig(
                     weatherProvider = enumOrNull("weatherProvider", WeatherProvider.entries),
                     weatherUnit = enumOrNull("weatherUnit", TempUnit.entries),
                     weatherPosition = enumOrNull("weatherPosition", OverlayPosition.entries),
+                    overlayOffsetX = int("overlayOffsetX"),
+                    overlayOffsetY = int("overlayOffsetY"),
+                    weatherOffsetX = int("weatherOffsetX"),
+                    weatherOffsetY = int("weatherOffsetY"),
                 )
             }.getOrDefault(TaskerConfig())
         }

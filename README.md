@@ -28,18 +28,24 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   - The wallpaper re-renders on configuration changes.
 - **Overlay theme**: Match style / Light / Dark for the pin and label chrome.
 - **Overlay details**: choose when the location box is shown (auto/always/never), its style
-  (Material or solid), its position (six anchors) and which lines it contains (name, coordinates,
-  updated time, map style). Updated time and map style share one line but can be disabled
-  individually. The pin itself always stays centered.
+  (Material or solid), its position (six anchors), manual X/Y offsets and which lines it contains
+  (name, coordinates, updated time, map style). Updated time and map style share one line but can be
+  disabled individually. The pin itself always stays centered.
+- **Weather overlay**: a second box with a condition icon and the current temperature.
+  - Providers: Open-Meteo (free, default), OpenWeatherMap and Google Weather (API keys).
+  - Independent position, manual X/Y offsets and °C/°F.
+  - Refreshes with the wallpaper interval by default, with an optional separate rate.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
 - **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.
 - **Export / import configuration** as JSON, including API keys.
 - **Material You color refresh**: changing or removing the background photo tells the system to
   re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
   Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
-- **Tasker/Locale plug-in** with per-field “Unchanged” behavior, plus a manual broadcast receiver.
+- **Tasker/Locale plug-in** with two actions (change settings, or just refresh the location),
+  per-field “Unchanged” behavior, a tabbed configuration screen with a live preview, plus a manual
+  broadcast receiver.
 - **Tabbed settings** with an inline preview (full-screen toggle). Changes save automatically.
-- **Debug logging** (Info tab) with one-tap log export for troubleshooting. Warnings, errors, and the
+- **Debug logging** (info icon next to the tabs) with one-tap log export for troubleshooting. Warnings, errors, and the
   last crash are always recorded; the switch adds verbose diagnostics.
 - No Play Services dependency: location uses the platform `LocationManager`.
 
@@ -63,7 +69,7 @@ for the wallpaper opens this app's settings screen.
 
 ## Export / import
 
-**Backup → Export configuration** writes a JSON file:
+**Advanced → Export configuration** writes a JSON file:
 
 ```json
 {
@@ -84,10 +90,21 @@ for the wallpaper opens this app's settings screen.
     "refreshMin": 60,
     "cartoKey": "...",
     "maptilerKey": "...",
-    "bgDim": 35
+    "openWeatherKey": "...",
+    "googleWeatherKey": "...",
+    "bgDim": 35,
+    "overlayDetails": "AUTO",
+    "overlayPosition": "BOTTOM_CENTER",
+    "overlayOffsetX": 0,
+    "weatherEnabled": true,
+    "weatherProvider": "OPEN_METEO",
+    "weatherPosition": "TOP_END",
+    "weatherRefreshMin": 0
   }
 }
 ```
+
+Every persisted setting is exported, including map and weather API keys, overlay and weather options.
 
 - The file contains API keys in plain text. Treat it like a password.
 - The background photo itself is not exported (it is a local image, not a configuration value).
@@ -95,10 +112,14 @@ for the wallpaper opens this app's settings screen.
 
 ## Tasker and automation
 
-The app registers a **Tasker/Locale plug-in action**. In Tasker:
+The app registers **two Tasker/Locale plug-in actions**. In Tasker:
 
 1. Create a task → **+** → **Plugin** → **Location Live Wallpaper**.
 2. Configure the action. Every field can be left **Unchanged**, so a task only changes what it needs.
+   The configuration screen has the same tabs as the app (Configure, Photo, Overlay), with a live
+   preview pinned on top; tap the preview's expand button to see it full screen.
+3. **Location Live Wallpaper: Refresh location** is a second action that only fetches a new
+   location fix and redraws the wallpaper.
 
 The plug-in can change:
 
@@ -112,6 +133,8 @@ The plug-in can change:
   URI is stored with a persistable permission and imported when the action fires. Re-running an action
   with the same photo does not re-import or re-encode it.
 - **Refresh interval** and **photo dimming**.
+- **Overlay details**: visibility, style, position, offsets and displayed lines.
+- **Weather overlay**: on/off, provider, unit, position and offsets.
 
 API keys stay in the app and are deliberately not exposed to Tasker.
 
@@ -150,11 +173,18 @@ Some styles require a free key:
   <https://cloud.maptiler.com/account/keys/> (guide:
   <https://docs.maptiler.com/guides/developer/credentials/api-key/>).
 
+Weather providers can also use keys (see the weather overlay):
+
+- **OpenWeatherMap**: create a key at <https://home.openweathermap.org/api_keys>.
+- **Google Weather** (Google Maps Platform): enable the Weather API in Google Cloud and create a key
+  at <https://console.cloud.google.com/google/maps-apis/credentials>. Open-Meteo needs no key.
+
 Keys are stored in the app's private `SharedPreferences`, are included in exported configuration files,
 and are never committed to git.
 
-Other sources: OpenTopoMap (Terrain), Esri World Imagery (Satellite), NASA GIBS (Earth). Check each
-provider's usage terms before redistributing the app.
+Other sources: OpenTopoMap (Terrain), Esri World Imagery (Satellite), NASA GIBS (Earth),
+Open-Meteo / OpenWeatherMap / Google Weather (temperature and conditions). Check each provider's
+usage terms before redistributing the app.
 
 ## Versioning
 
@@ -210,16 +240,14 @@ The APK is written to `app/build/outputs/apk/`.
 
 ```
 app/src/main/java/com/pirasalbe/locationlivewallpaper/
-  Prefs.kt               Settings model, map styles, persisted values
-  ConfigIO.kt            JSON export/import
-  Background.kt          Photo import, EXIF rotation, drawing, Material You colors
-  Loc.kt                 Platform LocationManager + geocoding, cached fix
-  Render.kt              Map/globe/overlay rendering into a Bitmap
+  App.kt                  Application entry point (logging init)
   LiveWallpaperService.kt WallpaperService, refresh loop, color computation
-  SettingsActivity.kt    Preview + settings UI
-  TaskerEditActivity.kt  Tasker/Locale plug-in configuration screen
-  TaskerPlugin.kt        Plug-in API constants, configuration model, fire receiver
-  TaskerReceiver.kt      Manual broadcast-intent entry point
+  Render.kt               Map/globe/overlay rendering into a Bitmap
+  data/                   Prefs, ConfigIO, Loc, Net, Background, AppLog, Weather
+  tasker/                 TaskerPlugin (API constants, config model, fire receiver),
+                          TaskerReceiver (manual broadcast-intent entry point)
+  ui/                     SettingsActivity, TaskerEditActivity, TaskerRefreshActivity,
+                          Widgets (SliderRow, dropdownField), EdgeToEdge, WallpaperPreview
 ```
 
 Rendering is bitmap-based, so the same `Render` code can be reused later by a Muzei artwork source or
@@ -233,6 +261,9 @@ other hosts without touching the settings or location plumbing.
   onward; the launcher/OEM can still cache or override palettes.
 - Satellite mode ignores the background photo because the imagery is opaque.
 - The Tasker plug-in uses fixed values; Tasker variables (`%…`) are not resolved yet.
+- The weather overlay needs network access; without it the last cached value stays (or nothing is shown).
+- Home and lock screen cannot use separate settings: the live-wallpaper engine does not expose which
+  surface it is drawing.
 - A Muzei artwork source is a possible follow-up; the current repo ships the standalone wallpaper only.
 
 ## F-Droid

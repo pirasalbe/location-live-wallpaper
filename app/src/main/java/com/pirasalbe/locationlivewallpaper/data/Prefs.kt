@@ -70,6 +70,7 @@ enum class OverlayPosition(val label: String) {
 enum class WeatherProvider(val label: String) {
     OPEN_METEO("Open-Meteo (free)"),
     OPEN_WEATHER_MAP("OpenWeatherMap (API key)"),
+    GOOGLE("Google Weather (API key)"),
 }
 
 enum class TempUnit(val label: String) {
@@ -149,6 +150,7 @@ data class Settings(
     /** 0 = refresh weather together with the wallpaper; otherwise minutes between weather updates. */
     val weatherRefreshMin: Int = 0,
     val openWeatherKey: String = "",
+    val googleWeatherKey: String = "",
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -213,6 +215,7 @@ object Prefs {
             weatherOffsetY = p.getInt("weatherOffsetY", 0),
             weatherRefreshMin = p.getInt("weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
             openWeatherKey = p.getString("openWeatherKey", "") ?: "",
+            googleWeatherKey = p.getString("googleWeatherKey", "") ?: "",
         )
     }
 
@@ -242,6 +245,7 @@ object Prefs {
         .putInt("weatherOffsetY", s.weatherOffsetY)
         .putInt("weatherRefresh", s.weatherRefreshMin)
         .putString("openWeatherKey", s.openWeatherKey)
+        .putString("googleWeatherKey", s.googleWeatherKey)
         .putLong("settingsStamp", stamp(c) + 1)
         .remove("apiKey").apply()
 

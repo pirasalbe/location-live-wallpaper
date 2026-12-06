@@ -50,6 +50,7 @@ object ConfigIO {
             .put("weatherOffsetY", s.weatherOffsetY)
             .put("weatherRefreshMin", s.weatherRefreshMin)
             .put("openWeatherKey", s.openWeatherKey)
+            .put("googleWeatherKey", s.googleWeatherKey)
         return JSONObject()
             .put("app", APP_ID)
             .put("format", FORMAT)
@@ -106,6 +107,7 @@ object ConfigIO {
             weatherOffsetY = o.optInt("weatherOffsetY", current.weatherOffsetY).coerceIn(-100, 100),
             weatherRefreshMin = o.optInt("weatherRefreshMin", current.weatherRefreshMin).coerceIn(0, Prefs.REFRESH_MAX),
             openWeatherKey = o.optString("openWeatherKey", current.openWeatherKey),
+            googleWeatherKey = o.optString("googleWeatherKey", current.googleWeatherKey),
         )
         Prefs.save(c, next)
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")

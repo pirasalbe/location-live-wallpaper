@@ -48,7 +48,12 @@ object Weather {
     fun maybeRefresh(c: Context, fix: Fix, force: Boolean = false) {
         val s = Prefs.load(c)
         if (!s.weatherEnabled) return
-        if (s.weatherProvider == WeatherProvider.OPEN_WEATHER_MAP && s.openWeatherKey.isBlank()) return
+        val missingKey = when (s.weatherProvider) {
+            WeatherProvider.OPEN_METEO -> false
+            WeatherProvider.OPEN_WEATHER_MAP -> s.openWeatherKey.isBlank()
+            WeatherProvider.GOOGLE -> s.googleWeatherKey.isBlank()
+        }
+        if (missingKey) return
         val cached = cached(c)
         // By default the weather follows the wallpaper refresh interval; a non-zero
         // weatherRefreshMin gives it its own, independently configurable rate.
@@ -63,7 +68,7 @@ object Weather {
         val app = c.applicationContext
         exec.execute {
             try {
-                val data = fetch(s.weatherProvider, s.openWeatherKey, fix)
+                val data = fetch(s.weatherProvider, s.openWeatherKey, s.googleWeatherKey, fix)
                 if (data != null) {
                     Prefs.sp(app).edit()
                         .putFloat("weatherTemp", data.tempC.toFloat())
@@ -87,7 +92,7 @@ object Weather {
         }
     }
 
-    private fun fetch(provider: WeatherProvider, key: String, fix: Fix): Data? {
+    private fun fetch(provider: WeatherProvider, key: String, googleKey: String, fix: Fix): Data? {
         val url = when (provider) {
             WeatherProvider.OPEN_METEO ->
                 "https://api.open-meteo.com/v1/forecast?latitude=${"%.4f".format(fix.lat)}" +
@@ -95,6 +100,9 @@ object Weather {
             WeatherProvider.OPEN_WEATHER_MAP ->
                 "https://api.openweathermap.org/data/2.5/weather?lat=${"%.4f".format(fix.lat)}" +
                     "&lon=${"%.4f".format(fix.lon)}&units=metric&appid=$key"
+            WeatherProvider.GOOGLE ->
+                "https://weather.googleapis.com/v1/currentConditions:lookup?key=$googleKey" +
+                    "&location.latitude=${"%.4f".format(fix.lat)}&location.longitude=${"%.4f".format(fix.lon)}"
         }
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
@@ -132,6 +140,19 @@ object Weather {
                     lon = fix.lon,
                 )
             }
+            WeatherProvider.GOOGLE -> {
+                // currentConditions:lookup returns temperature.degrees in metric by default and a
+                // weatherCondition.type enum such as CLEAR, CLOUDY, RAIN, THUNDERSTORM.
+                val temp = o.getJSONObject("temperature").getDouble("degrees")
+                val type = o.optJSONObject("weatherCondition")?.optString("type", "") ?: ""
+                Data(
+                    tempC = temp,
+                    condition = fromGoogle(type),
+                    time = System.currentTimeMillis(),
+                    lat = fix.lat,
+                    lon = fix.lon,
+                )
+            }
         }
     }
 
@@ -148,6 +169,21 @@ object Weather {
         85, 86 -> Condition.SNOW
         in 95..99 -> Condition.THUNDER
         else -> Condition.CLOUD
+    }
+
+    /** Google Weather condition type names (snake-case enum in the REST response). */
+    private fun fromGoogle(type: String): Condition {
+        val t = type.uppercase()
+        return when {
+            t.contains("THUNDER") -> Condition.THUNDER
+            t.contains("SNOW") || t.contains("SLEET") || t.contains("HAIL") || t.contains("ICE") -> Condition.SNOW
+            t.contains("RAIN") || t.contains("SHOWER") || t.contains("DRIZZLE") -> Condition.RAIN
+            t.contains("FOG") || t.contains("HAZE") || t.contains("MIST") -> Condition.FOG
+            t.contains("PARTLY") || t.contains("MOSTLY_CLEAR") -> Condition.PARTLY
+            t.contains("CLOUD") -> Condition.CLOUD
+            t.contains("CLEAR") || t.contains("SUN") -> Condition.CLEAR
+            else -> Condition.CLOUD
+        }
     }
 
     /** OpenWeatherMap condition ids. */

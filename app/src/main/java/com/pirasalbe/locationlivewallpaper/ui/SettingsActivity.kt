@@ -98,6 +98,7 @@ class SettingsActivity : AppCompatActivity() {
     private var weatherOffsetY = 0
     private var weatherRefreshMin = 0
     private var openWeatherKey = ""
+    private var googleWeatherKey = ""
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewFrame: FrameLayout
@@ -162,6 +163,7 @@ class SettingsActivity : AppCompatActivity() {
         weatherOffsetX = s.weatherOffsetX; weatherOffsetY = s.weatherOffsetY
         weatherRefreshMin = s.weatherRefreshMin
         openWeatherKey = s.openWeatherKey
+        googleWeatherKey = s.googleWeatherKey
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -685,21 +687,18 @@ class SettingsActivity : AppCompatActivity() {
         maptilerKeySection = keyProviderSection(KeyProvider.MAPTILER, maptilerKey) { maptilerKey = it; schedulePreview() }
         content.addView(maptilerKeySection)
 
-        content.addView(title("Weather API key"))
-        val weatherKeyBox = TextInputLayout(this).apply {
-            hint = "OpenWeatherMap API key"
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-        }
-        val weatherKeyInput = TextInputEditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setText(openWeatherKey)
-        }
-        weatherKeyBox.addView(weatherKeyInput)
-        content.addView(weatherKeyBox)
-        content.addView(body("Only needed when the weather overlay uses OpenWeatherMap. Create a free key at openweathermap.org, then paste it here. Open-Meteo needs no key."))
-        weatherKeyInput.doAfterTextChanged { openWeatherKey = it?.toString() ?: ""; schedulePreview() }
+        content.addView(weatherKeySection(
+            "Weather API key (OpenWeatherMap)", "OpenWeatherMap API key", "Create a free OpenWeatherMap key",
+            "https://home.openweathermap.org/api_keys",
+            "Only needed when the weather overlay uses OpenWeatherMap. Create a free account and key at openweathermap.org, then paste it here. Open-Meteo needs no key.",
+            openWeatherKey,
+        ) { openWeatherKey = it })
+        content.addView(weatherKeySection(
+            "Weather API key (Google)", "Google Weather API key", "Create a Google Maps Platform key",
+            "https://console.cloud.google.com/google/maps-apis/credentials",
+            "Only needed when the weather overlay uses Google Weather. In Google Cloud, enable the Weather API, create an API key, restrict it to this app, then paste it here.",
+            googleWeatherKey,
+        ) { googleWeatherKey = it })
 
         return pageScroll(content).also { keysScroll = it }
     }
@@ -838,6 +837,35 @@ class SettingsActivity : AppCompatActivity() {
         setOnCheckedChangeListener { _, value -> onChange(value) }
     }
 
+    /** Password-style API key field with a link button, used by the weather providers. */
+    private fun weatherKeySection(
+        headingText: String, hintText: String, buttonText: String, url: String,
+        instructions: String, initial: String, onChanged: (String) -> Unit,
+    ): LinearLayout {
+        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        section.addView(title(headingText))
+        val box = TextInputLayout(this).apply {
+            hint = hintText
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+        }
+        val input = TextInputEditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setText(initial)
+        }
+        box.addView(input)
+        section.addView(box)
+        section.addView(body(instructions).apply { setPadding(0, dp(8), 0, 0) })
+        val button = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = buttonText
+            setOnClickListener { openUrl(url) }
+        }
+        section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        input.doAfterTextChanged { onChanged(it?.toString() ?: ""); schedulePreview() }
+        return section
+    }
+
     private fun keyProviderSection(
         provider: KeyProvider,
         initial: String,
@@ -884,6 +912,7 @@ class SettingsActivity : AppCompatActivity() {
         weatherOffsetX = weatherOffsetX, weatherOffsetY = weatherOffsetY,
         weatherRefreshMin = weatherRefreshMin,
         openWeatherKey = openWeatherKey.trim(),
+        googleWeatherKey = googleWeatherKey.trim(),
     )
 
     private fun effectiveStyle(): MapStyle = when (styleSelection) {

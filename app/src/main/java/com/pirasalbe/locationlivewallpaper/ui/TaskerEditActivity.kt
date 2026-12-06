@@ -66,6 +66,14 @@ class TaskerEditActivity : AppCompatActivity() {
     private var weatherProvider: WeatherProvider? = null
     private var weatherUnit: TempUnit? = null
     private var weatherPosition: OverlayPosition? = null
+    private var overlayOffsetX: Int? = null
+    private var overlayOffsetY: Int? = null
+    private var weatherOffsetX: Int? = null
+    private var weatherOffsetY: Int? = null
+    private lateinit var overlayOffsetRX: SliderRow
+    private lateinit var overlayOffsetRY: SliderRow
+    private lateinit var weatherOffsetRX: SliderRow
+    private lateinit var weatherOffsetRY: SliderRow
 
     private lateinit var refreshRow: SliderRow
     private lateinit var dimRow: SliderRow
@@ -151,6 +159,10 @@ class TaskerEditActivity : AppCompatActivity() {
         weatherProvider = existing.weatherProvider
         weatherUnit = existing.weatherUnit
         weatherPosition = existing.weatherPosition
+        overlayOffsetX = existing.overlayOffsetX
+        overlayOffsetY = existing.overlayOffsetY
+        weatherOffsetX = existing.weatherOffsetX
+        weatherOffsetY = existing.weatherOffsetY
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -397,6 +409,10 @@ class TaskerEditActivity : AppCompatActivity() {
         overlayPage.addView(dropdownField(this, "Details position", OverlayPosition.entries, { it.label }, overlayPosition, unchangedLabel = "Unchanged") {
             overlayPosition = it; schedulePreview()
         })
+        overlayOffsetRX = offsetSlider("Details horizontal offset", existing.overlayOffsetX)
+        overlayOffsetRY = offsetSlider("Details vertical offset", existing.overlayOffsetY)
+        overlayPage.addView(overlayOffsetRX)
+        overlayPage.addView(overlayOffsetRY)
         overlayPage.addView(triBool("Place name", overlayShowName) { overlayShowName = it })
         overlayPage.addView(triBool("Coordinates", overlayShowCoords) { overlayShowCoords = it })
         overlayPage.addView(triBool("Updated time", overlayShowUpdated) { overlayShowUpdated = it })
@@ -416,6 +432,10 @@ class TaskerEditActivity : AppCompatActivity() {
         overlayPage.addView(dropdownField(this, "Weather position", OverlayPosition.entries, { it.label }, weatherPosition, unchangedLabel = "Unchanged") {
             weatherPosition = it; schedulePreview()
         })
+        weatherOffsetRX = offsetSlider("Weather horizontal offset", existing.weatherOffsetX)
+        weatherOffsetRY = offsetSlider("Weather vertical offset", existing.weatherOffsetY)
+        overlayPage.addView(weatherOffsetRX)
+        overlayPage.addView(weatherOffsetRY)
 
         // ------------------------------------------------------------------ Photo tab
         photoPage.addView(heading("Background photo").apply { setPadding(0, 0, 0, dp(4)) })
@@ -577,6 +597,10 @@ class TaskerEditActivity : AppCompatActivity() {
         weatherProvider?.let { s = s.copy(weatherProvider = it) }
         weatherUnit?.let { s = s.copy(weatherUnit = it) }
         weatherPosition?.let { s = s.copy(weatherPosition = it) }
+        overlayOffsetRX.value()?.let { s = s.copy(overlayOffsetX = it.roundToInt()) }
+        overlayOffsetRY.value()?.let { s = s.copy(overlayOffsetY = it.roundToInt()) }
+        weatherOffsetRX.value()?.let { s = s.copy(weatherOffsetX = it.roundToInt()) }
+        weatherOffsetRY.value()?.let { s = s.copy(weatherOffsetY = it.roundToInt()) }
         // A photo picked here is imported when the task runs, so the preview keeps the current one.
         return s
     }
@@ -637,6 +661,10 @@ class TaskerEditActivity : AppCompatActivity() {
             weatherProvider = weatherProvider,
             weatherUnit = weatherUnit,
             weatherPosition = weatherPosition,
+            overlayOffsetX = overlayOffsetRX.value()?.roundToInt(),
+            overlayOffsetY = overlayOffsetRY.value()?.roundToInt(),
+            weatherOffsetX = weatherOffsetRX.value()?.roundToInt(),
+            weatherOffsetY = weatherOffsetRY.value()?.roundToInt(),
         )
         val result = Intent().apply {
             putExtra(
@@ -714,6 +742,12 @@ class TaskerEditActivity : AppCompatActivity() {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         buttons.forEach { addView(it) }
     }
+
+    /** Optional -100..100 dp nudge slider for an overlay offset. */
+    private fun offsetSlider(text: String, initial: Int?): SliderRow =
+        SliderRow(this, text, -100f, 100f, 5f, initial?.toFloat(), "dp",
+            optional = true, showInput = false, default = 0f,
+            format = { "${it.roundToInt()}" }) { schedulePreview() }
 
     /** Unchanged / On / Off radio row for an optional boolean. */
     private fun triBool(text: String, initial: Boolean?, onChange: (Boolean?) -> Unit): LinearLayout {
