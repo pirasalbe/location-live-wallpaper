@@ -33,6 +33,12 @@ object ConfigIO {
             .put("cartoKey", s.cartoKey)
             .put("maptilerKey", s.maptilerKey)
             .put("bgDim", s.bgDim)
+            .put("overlayDetails", s.overlayDetails.name)
+            .put("overlayStyle", s.overlayStyle.name)
+            .put("overlayPosition", s.overlayPosition.name)
+            .put("overlayName", s.overlayShowName)
+            .put("overlayCoords", s.overlayShowCoords)
+            .put("overlayUpdated", s.overlayShowUpdated)
         return JSONObject()
             .put("app", APP_ID)
             .put("format", FORMAT)
@@ -72,6 +78,12 @@ object ConfigIO {
             cartoKey = o.optString("cartoKey", current.cartoKey),
             maptilerKey = o.optString("maptilerKey", current.maptilerKey),
             bgDim = o.optInt("bgDim", current.bgDim).coerceIn(0, Prefs.BG_DIM_MAX),
+            overlayDetails = enumOf(text("overlayDetails"), OverlayDetails.entries.toTypedArray(), current.overlayDetails),
+            overlayStyle = enumOf(text("overlayStyle"), OverlayStyle.entries.toTypedArray(), current.overlayStyle),
+            overlayPosition = enumOf(text("overlayPosition"), OverlayPosition.entries.toTypedArray(), current.overlayPosition),
+            overlayShowName = o.optBoolean("overlayName", current.overlayShowName),
+            overlayShowCoords = o.optBoolean("overlayCoords", current.overlayShowCoords),
+            overlayShowUpdated = o.optBoolean("overlayUpdated", current.overlayShowUpdated),
         )
         Prefs.save(c, next)
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")

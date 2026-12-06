@@ -27,6 +27,9 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   - Auto system uses a separate light style and dark style, switched by Android's light/dark mode.
   - The wallpaper re-renders on configuration changes.
 - **Overlay theme**: Match style / Light / Dark for the pin and label chrome.
+- **Overlay details**: choose when the location box is shown (auto/always/never), its style
+  (Material or solid), its position (six anchors) and which lines it contains (name, coordinates,
+  updated time/style). The pin itself always stays centered.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
 - **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.
 - **Export / import configuration** as JSON, including API keys.
@@ -159,7 +162,15 @@ provider's usage terms before redistributing the app.
 - `versionName = "1.0.$patch"`
 - `versionCode = 1 * 10_000_000 + 0 * 100_000 + patch`
 
-The patch is taken from `GITHUB_RUN_NUMBER` in CI; locally it falls back to `0` or `-PbuildNumber=<n>`.
+The patch is resolved in this order:
+
+1. `GITHUB_RUN_NUMBER` (CI releases; each run gets a new version)
+2. `-PbuildNumber=<n>` (explicit override, used by F-Droid)
+3. The nearest git tag `v1.0.<n>` (local builds)
+4. `0`
+
+For F-Droid, set `versionName`/`versionCode` in the fdroiddata metadata and pass the matching patch
+with `gradleprops: [buildNumber=<n>]`, so the build never depends on git tags or CI run numbers.
 
 ## Signing and CI
 
@@ -184,12 +195,12 @@ The build requires either all four values or none. `keys/` and keystores are git
 
 ## Build locally
 
-Requirements: JDK 17 and Android SDK 34.
+Requirements: JDK 17 and Android SDK 35 (the Gradle wrapper pins Gradle 8.10).
 
 ```bash
-gradle assembleDebug
+./gradlew assembleDebug
 # or, with a local keystore configured:
-gradle assembleRelease
+./gradlew assembleRelease
 ```
 
 The APK is written to `app/build/outputs/apk/`.
@@ -225,9 +236,16 @@ other hosts without touching the settings or location plumbing.
 
 ## F-Droid
 
-The app avoids proprietary dependencies (no Google Play Services) and uses a plain Gradle build.
-Outstanding items for a submission would be F-Droid-style static versioning, Fastlane metadata, and
-review of map-provider terms/AntiFeatures disclosure.
+The app avoids proprietary dependencies (no Google Play Services) and builds with the checked-in
+Gradle wrapper. For a submission:
+
+- **AntiFeatures: `NonFreeNet`**: map tiles come from CARTO, MapTiler, Esri and OpenTopoMap, and some
+  styles require a commercial API key. Declare this in the fdroiddata metadata when submitting.
+- **Fastlane metadata**: text is in `fastlane/metadata/android/en-US/`. Screenshots and the feature
+  graphic (`images/`) are still to be added.
+- **Versioning**: F-Droid builds should pass `-PbuildNumber=<n>` (see Versioning above).
+- **Signing**: F-Droid uses its own key, so an F-Droid install cannot update the GitHub-signed APK
+  (and vice versa) without uninstalling first.
 
 ## License
 

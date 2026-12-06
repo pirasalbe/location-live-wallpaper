@@ -43,6 +43,29 @@ enum class StyleSelection(val label: String) {
     AUTO_SYSTEM("Auto system"),
 }
 
+/** When the location details box is drawn under/over the pin. AUTO follows the wallpaper size. */
+enum class OverlayDetails(val label: String) {
+    AUTO("Auto (by screen size)"),
+    ALWAYS("Always"),
+    NEVER("Never"),
+}
+
+/** MATERIAL = translucent themed box. SOLID = fully opaque box. */
+enum class OverlayStyle(val label: String) {
+    MATERIAL("Material"),
+    SOLID("Solid"),
+}
+
+/** Where the details box is placed. The pin itself always stays centered. */
+enum class OverlayPosition(val label: String) {
+    BOTTOM_CENTER("Bottom center"),
+    BOTTOM_START("Bottom left"),
+    BOTTOM_END("Bottom right"),
+    TOP_CENTER("Top center"),
+    TOP_START("Top left"),
+    TOP_END("Top right"),
+}
+
 enum class MapStyle(
     val label: String,
     val url: String,
@@ -94,6 +117,13 @@ data class Settings(
     val cartoKey: String = "", val maptilerKey: String = "",
     /** 0..80: how strongly the photo backdrop is dimmed under the map. */
     val bgDim: Int = 35,
+    /** Location details box: when to show it, how it looks, where it sits and what it contains. */
+    val overlayDetails: OverlayDetails = OverlayDetails.AUTO,
+    val overlayStyle: OverlayStyle = OverlayStyle.MATERIAL,
+    val overlayPosition: OverlayPosition = OverlayPosition.BOTTOM_CENTER,
+    val overlayShowName: Boolean = true,
+    val overlayShowCoords: Boolean = true,
+    val overlayShowUpdated: Boolean = true,
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -138,6 +168,12 @@ object Prefs {
             cartoKey = p.getString("cartoKey", "") ?: "",
             maptilerKey = p.getString("maptilerKey", legacyKey) ?: "",
             bgDim = p.getInt("bgDim", 35).coerceIn(0, BG_DIM_MAX),
+            overlayDetails = OverlayDetails.entries[p.getInt("overlayDetails", 0).coerceIn(0, OverlayDetails.entries.size - 1)],
+            overlayStyle = OverlayStyle.entries[p.getInt("overlayStyle", 0).coerceIn(0, OverlayStyle.entries.size - 1)],
+            overlayPosition = OverlayPosition.entries[p.getInt("overlayPosition", 0).coerceIn(0, OverlayPosition.entries.size - 1)],
+            overlayShowName = p.getBoolean("overlayName", true),
+            overlayShowCoords = p.getBoolean("overlayCoords", true),
+            overlayShowUpdated = p.getBoolean("overlayUpdated", true),
         )
     }
 
@@ -150,6 +186,12 @@ object Prefs {
         .putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
         .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
         .putInt("bgDim", s.bgDim)
+        .putInt("overlayDetails", s.overlayDetails.ordinal)
+        .putInt("overlayStyle", s.overlayStyle.ordinal)
+        .putInt("overlayPosition", s.overlayPosition.ordinal)
+        .putBoolean("overlayName", s.overlayShowName)
+        .putBoolean("overlayCoords", s.overlayShowCoords)
+        .putBoolean("overlayUpdated", s.overlayShowUpdated)
         .remove("apiKey").apply()
 
     /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */

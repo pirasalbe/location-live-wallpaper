@@ -5,8 +5,20 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 // Hard-code the major/minor version; CI fills the patch from the workflow run number.
 val appMajor = 1
 val appMinor = 0
+
+/** Patch from the nearest git tag (v1.0.7), so local and F-Droid builds match the release. */
+fun gitTagPatch(): String? = runCatching {
+    val process = ProcessBuilder("git", "describe", "--tags", "--abbrev=0")
+        .directory(rootDir)
+        .redirectErrorStream(true)
+        .start()
+    val tag = process.inputStream.bufferedReader().readText().trim()
+    if (process.waitFor() == 0) Regex("""^v?\d+\.\d+\.(\d+)$""").find(tag)?.groupValues?.get(1) else null
+}.getOrNull()
+
 val appPatch = (System.getenv("GITHUB_RUN_NUMBER")
     ?: project.findProperty("buildNumber")?.toString()
+    ?: gitTagPatch()
     ?: "0").toIntOrNull() ?: 0
 
 // Local signing values live in gitignored keys/keystore.properties; CI uses environment variables.
@@ -31,10 +43,10 @@ require(signingValues.none { !it.isNullOrBlank() } || hasSigning) {
 
 android {
     namespace = "com.pirasalbe.locationlivewallpaper"
-    compileSdk = 34
+    compileSdk = 35
     defaultConfig {
         applicationId = "com.pirasalbe.locationlivewallpaper"
-        minSdk = 26; targetSdk = 34
+        minSdk = 26; targetSdk = 35
         versionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
         versionName = "$appMajor.$appMinor.$appPatch"
     }

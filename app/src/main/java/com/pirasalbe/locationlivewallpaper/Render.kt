@@ -179,27 +179,51 @@ object Overlay {
         p.color = accent; cv.drawCircle(cx, cy, r, p)
         val provider = st.keyProvider
         val needsKey = !s.earth && provider != null && s.key(provider).isBlank()
-        if (cls < 2 && !needsKey) return
+        // A missing key is always called out, even when details are off or the screen is small.
+        val showDetails = needsKey || when (s.overlayDetails) {
+            OverlayDetails.ALWAYS -> true
+            OverlayDetails.NEVER -> false
+            OverlayDetails.AUTO -> cls >= 2
+        }
+        if (!showDetails) return
 
+        val auto = s.overlayDetails == OverlayDetails.AUTO
         val lines = mutableListOf<String>()
         if (needsKey) {
             lines += "Add ${st.keyProvider?.label ?: "an"} API key in settings"
         } else {
-            if (f.name.isNotBlank()) lines += f.name
-            if (cls >= 3) lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
-            if (cls >= 4) lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
-                " · " + (if (s.earth) "Earth" else st.label)
+            if (s.overlayShowName && f.name.isNotBlank()) lines += f.name
+            if (s.overlayShowCoords && (!auto || cls >= 3))
+                lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
+            if (s.overlayShowUpdated && (!auto || cls >= 4))
+                lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
+                    " · " + (if (s.earth) "Earth" else st.label)
         }
         if (lines.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
         fun style(i: Int) { tp.textSize = (if (i == 0) 14f else 11f) * u; tp.isFakeBoldText = i == 0 }
-        val maxW = w - 32 * u
+        val margin = 12 * u
+        val maxW = w - 2 * margin - 12 * u
         val shown = lines.mapIndexed { i, t -> style(i); TextUtils.ellipsize(t, tp, maxW, TextUtils.TruncateAt.END).toString() }
         val widths = shown.mapIndexed { i, t -> style(i); tp.measureText(t) }
         val lh = 17f * u
-        val boxW = widths.max() + 24 * u; val boxH = lh * shown.size + 14 * u
-        val l = cx - boxW / 2; val t = h - boxH - 12 * u
-        p.color = if (dark) 0xCC1C1B1F.toInt() else 0xE6FFFFFF.toInt()
+        val boxW = (widths.max() + 24 * u).coerceAtMost(w - 2 * margin)
+        val boxH = lh * shown.size + 14 * u
+        val l = when (s.overlayPosition) {
+            OverlayPosition.BOTTOM_START, OverlayPosition.TOP_START -> margin
+            OverlayPosition.BOTTOM_END, OverlayPosition.TOP_END -> w - boxW - margin
+            else -> cx - boxW / 2
+        }
+        val t = when (s.overlayPosition) {
+            OverlayPosition.TOP_CENTER, OverlayPosition.TOP_START, OverlayPosition.TOP_END -> margin
+            else -> h - boxH - margin
+        }
+        p.color = when {
+            s.overlayStyle == OverlayStyle.SOLID ->
+                if (dark) 0xFF1C1B1F.toInt() else 0xFFFFFFFF.toInt()
+            dark -> 0xCC1C1B1F.toInt()
+            else -> 0xE6FFFFFF.toInt()
+        }
         cv.drawRoundRect(RectF(l, t, l + boxW, t + boxH), 16 * u, 16 * u, p)
         tp.color = if (dark) Color.WHITE else 0xFF1C1B1F.toInt()
         shown.forEachIndexed { i, txt -> style(i); cv.drawText(txt, l + 12 * u, t + 7 * u + lh * (i + 0.8f), tp) }
