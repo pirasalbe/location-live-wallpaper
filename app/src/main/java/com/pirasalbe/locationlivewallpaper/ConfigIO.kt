@@ -39,6 +39,7 @@ object ConfigIO {
             .put("overlayName", s.overlayShowName)
             .put("overlayCoords", s.overlayShowCoords)
             .put("overlayUpdated", s.overlayShowUpdated)
+            .put("overlayStyleLine", s.overlayShowStyle)
         return JSONObject()
             .put("app", APP_ID)
             .put("format", FORMAT)
@@ -84,6 +85,7 @@ object ConfigIO {
             overlayShowName = o.optBoolean("overlayName", current.overlayShowName),
             overlayShowCoords = o.optBoolean("overlayCoords", current.overlayShowCoords),
             overlayShowUpdated = o.optBoolean("overlayUpdated", current.overlayShowUpdated),
+            overlayShowStyle = o.optBoolean("overlayStyleLine", current.overlayShowStyle),
         )
         Prefs.save(c, next)
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")

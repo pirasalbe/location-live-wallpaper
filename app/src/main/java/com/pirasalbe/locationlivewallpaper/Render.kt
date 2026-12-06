@@ -187,17 +187,20 @@ object Overlay {
         }
         if (!showDetails) return
 
-        val auto = s.overlayDetails == OverlayDetails.AUTO
         val lines = mutableListOf<String>()
         if (needsKey) {
             lines += "Add ${st.keyProvider?.label ?: "an"} API key in settings"
         } else {
             if (s.overlayShowName && f.name.isNotBlank()) lines += f.name
-            if (s.overlayShowCoords && (!auto || cls >= 3))
+            if (s.overlayShowCoords)
                 lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), if (f.lat >= 0) "N" else "S", abs(f.lon), if (f.lon >= 0) "E" else "W")
-            if (s.overlayShowUpdated && (!auto || cls >= 4))
-                lines += "Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)) +
-                    " · " + (if (s.earth) "Earth" else st.label)
+            // Time and style share one line but can be turned off independently.
+            val updated = buildList {
+                if (s.overlayShowUpdated)
+                    add("Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)))
+                if (s.overlayShowStyle) add(if (s.earth) "Earth" else st.label)
+            }.joinToString(" · ")
+            if (updated.isNotBlank()) lines += updated
         }
         if (lines.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)

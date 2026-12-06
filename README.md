@@ -29,7 +29,8 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
 - **Overlay theme**: Match style / Light / Dark for the pin and label chrome.
 - **Overlay details**: choose when the location box is shown (auto/always/never), its style
   (Material or solid), its position (six anchors) and which lines it contains (name, coordinates,
-  updated time/style). The pin itself always stays centered.
+  updated time, map style). Updated time and map style share one line but can be disabled
+  individually. The pin itself always stays centered.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
 - **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.
 - **Export / import configuration** as JSON, including API keys.

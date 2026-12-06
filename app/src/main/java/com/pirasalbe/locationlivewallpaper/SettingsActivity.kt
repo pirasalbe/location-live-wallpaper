@@ -93,6 +93,7 @@ class SettingsActivity : AppCompatActivity() {
     private var overlayShowName = true
     private var overlayShowCoords = true
     private var overlayShowUpdated = true
+    private var overlayShowStyle = true
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewFrame: FrameLayout
@@ -102,6 +103,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var previewLabel: TextView
     private lateinit var bodyFrame: FrameLayout
     private lateinit var setWallpaperFab: ExtendedFloatingActionButton
+    private lateinit var previewThemeFab: FloatingActionButton
+    /** Preview-only light/dark override for Auto system mode; null follows the system. */
+    private var previewDark: Boolean? = null
     private lateinit var tabs: TabLayout
     private lateinit var pages: List<View>
     private lateinit var infoButton: ImageButton
@@ -149,6 +153,7 @@ class SettingsActivity : AppCompatActivity() {
         overlayDetails = s.overlayDetails; overlayStyle = s.overlayStyle
         overlayPosition = s.overlayPosition; overlayShowName = s.overlayShowName
         overlayShowCoords = s.overlayShowCoords; overlayShowUpdated = s.overlayShowUpdated
+        overlayShowStyle = s.overlayShowStyle
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -219,7 +224,7 @@ class SettingsActivity : AppCompatActivity() {
             val tv = android.util.TypedValue()
             theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
             setBackgroundResource(tv.resourceId)
-            setOnClickListener { showInfo() }
+            setOnClickListener { if (infoVisible) hideInfo() else showInfo() }
         }
         tabRow.addView(infoButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         bodyColumn.addView(tabRow, LinearLayout.LayoutParams(-1, -2))
@@ -238,13 +243,29 @@ class SettingsActivity : AppCompatActivity() {
         pages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
 
         bodyFrame.addView(bodyColumn, FrameLayout.LayoutParams(-1, -1))
+        val fabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         setWallpaperFab = ExtendedFloatingActionButton(this).apply {
             text = "Set wallpaper"
             setIconResource(R.drawable.ic_wallpaper)
             setOnClickListener { setAsWallpaper() }
         }
+        previewThemeFab = FloatingActionButton(this).apply {
+            id = View.generateViewId()
+            size = FloatingActionButton.SIZE_MINI
+            visibility = View.GONE
+            setOnClickListener {
+                previewDark = !(previewDark ?: Prefs.isSystemDark(this@SettingsActivity))
+                updatePreviewThemeFab()
+                schedulePreview()
+            }
+        }
+        fabRow.addView(previewThemeFab, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(12) })
+        fabRow.addView(setWallpaperFab)
         bodyFrame.addView(
-            setWallpaperFab,
+            fabRow,
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
                 bottomMargin = dp(16)
                 rightMargin = dp(4)
@@ -274,10 +295,15 @@ class SettingsActivity : AppCompatActivity() {
                     page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
                 }
                 setWallpaperFab.visibility = if (tab.position != 4) View.VISIBLE else View.GONE
+                updatePreviewThemeFab()
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: TabLayout.Tab) = Unit
+
+            // Tapping the already-selected tab fires only this callback; it should also close Info.
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                if (infoVisible) hideInfo()
+            }
         })
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -559,7 +585,9 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(label("Lines"))
         content.addView(switchRow("Place name", overlayShowName) { overlayShowName = it; schedulePreview() })
         content.addView(switchRow("Coordinates", overlayShowCoords) { overlayShowCoords = it; schedulePreview() })
-        content.addView(switchRow("Updated time and style", overlayShowUpdated) { overlayShowUpdated = it; schedulePreview() })
+        content.addView(switchRow("Updated time", overlayShowUpdated) { overlayShowUpdated = it; schedulePreview() })
+        content.addView(switchRow("Map style", overlayShowStyle) { overlayShowStyle = it; schedulePreview() })
+        content.addView(body("Updated time and map style share one line; each can be turned off on its own."))
 
         return pageScroll(content)
     }
@@ -567,16 +595,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun buildMapSettingsPage(): ScrollView {
         val content = pageContent()
 
-        content.addView(title("API keys", top = 0))
-        keysStatus = body("")
-        content.addView(keysStatus.apply { setPadding(0, 0, 0, dp(4)) })
-
-        cartoKeySection = keyProviderSection(KeyProvider.CARTO, cartoKey) { cartoKey = it; schedulePreview() }
-        content.addView(cartoKeySection)
-        maptilerKeySection = keyProviderSection(KeyProvider.MAPTILER, maptilerKey) { maptilerKey = it; schedulePreview() }
-        content.addView(maptilerKeySection)
-
-        content.addView(title("Location"))
+        content.addView(title("Location", top = 0))
         locationStatus = body("")
         content.addView(locationStatus.apply { setPadding(0, 0, 0, dp(4)) })
         grantLocation = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
@@ -589,6 +608,15 @@ class SettingsActivity : AppCompatActivity() {
         }
         content.addView(grantLocation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         syncLocationSection()
+
+        content.addView(title("API keys"))
+        keysStatus = body("")
+        content.addView(keysStatus.apply { setPadding(0, 0, 0, dp(4)) })
+
+        cartoKeySection = keyProviderSection(KeyProvider.CARTO, cartoKey) { cartoKey = it; schedulePreview() }
+        content.addView(cartoKeySection)
+        maptilerKeySection = keyProviderSection(KeyProvider.MAPTILER, maptilerKey) { maptilerKey = it; schedulePreview() }
+        content.addView(maptilerKeySection)
 
         return pageScroll(content).also { keysScroll = it }
     }
@@ -672,6 +700,7 @@ class SettingsActivity : AppCompatActivity() {
         pages.forEach { it.visibility = View.GONE }
         pages[INFO_PAGE].visibility = View.VISIBLE
         setWallpaperFab.visibility = View.GONE
+        previewThemeFab.visibility = View.GONE
     }
 
     private fun hideInfo() {
@@ -681,6 +710,7 @@ class SettingsActivity : AppCompatActivity() {
         val position = tabs.selectedTabPosition.coerceIn(0, INFO_PAGE - 1)
         pages[position].visibility = View.VISIBLE
         setWallpaperFab.visibility = if (position != 4) View.VISIBLE else View.GONE
+        updatePreviewThemeFab()
     }
 
     // ---------------------------------------------------------------- helpers
@@ -815,9 +845,14 @@ class SettingsActivity : AppCompatActivity() {
         overlayDetails = overlayDetails, overlayStyle = overlayStyle,
         overlayPosition = overlayPosition, overlayShowName = overlayShowName,
         overlayShowCoords = overlayShowCoords, overlayShowUpdated = overlayShowUpdated,
+        overlayShowStyle = overlayShowStyle,
     )
 
-    private fun effectiveStyle(): MapStyle = currentSettings().effectiveStyle(this)
+    private fun effectiveStyle(): MapStyle = when (styleSelection) {
+        StyleSelection.MANUAL -> style
+        // In auto mode the preview switch overrides the system theme without being saved.
+        StyleSelection.AUTO_SYSTEM -> if (previewDark ?: Prefs.isSystemDark(this)) darkStyle else lightStyle
+    }
 
     private fun keyFor(provider: KeyProvider?) = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -828,6 +863,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun syncSections() {
         mapSection.visibility = if (earth) View.GONE else View.VISIBLE
         earthSection.visibility = if (earth) View.VISIBLE else View.GONE
+        updatePreviewThemeFab()
     }
 
     private fun syncStyleMode() {
@@ -835,6 +871,18 @@ class SettingsActivity : AppCompatActivity() {
         manualStyleSection.visibility = if (auto) View.GONE else View.VISIBLE
         lightStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
         darkStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
+        updatePreviewThemeFab()
+    }
+
+    /** Light/dark preview switch, only useful in Auto system map mode. */
+    private fun updatePreviewThemeFab() {
+        if (!::previewThemeFab.isInitialized || !::tabs.isInitialized) return
+        val show = styleSelection == StyleSelection.AUTO_SYSTEM && !earth && tabs.selectedTabPosition != 4
+        previewThemeFab.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val dark = previewDark ?: Prefs.isSystemDark(this)
+        previewThemeFab.setImageResource(if (dark) R.drawable.ic_light_mode else R.drawable.ic_dark_mode)
+        previewThemeFab.contentDescription = if (dark) "Preview light style" else "Preview dark style"
     }
 
     private fun missingKeyProviders(): List<KeyProvider> {
@@ -961,7 +1009,10 @@ class SettingsActivity : AppCompatActivity() {
             val st = effectiveStyle()
             val provider = st.keyProvider
             val keyNeeded = provider != null && keyFor(provider).isBlank()
-            val mode = if (styleSelection == StyleSelection.AUTO_SYSTEM) " · auto" else ""
+            val mode = if (styleSelection == StyleSelection.AUTO_SYSTEM) {
+                val preview = previewDark?.let { if (it) " · preview dark" else " · preview light" } ?: ""
+                " · auto$preview"
+            } else ""
             val theme = when (mapTheme) {
                 MapTheme.AUTO -> ""
                 MapTheme.LIGHT -> " · light"
@@ -974,7 +1025,12 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun renderPreview() {
         if (!::previewImg.isInitialized) return
-        val settings = currentSettings()
+        val settings = currentSettings().let { s ->
+            // Apply the preview-only light/dark override without persisting it.
+            if (s.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null)
+                s.copy(style = effectiveStyle(), styleSelection = StyleSelection.MANUAL)
+            else s
+        }
         val token = previewToken.incrementAndGet()
         val pxW = previewImg.width
         val pxH = previewImg.height

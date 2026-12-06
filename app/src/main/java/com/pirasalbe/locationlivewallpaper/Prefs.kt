@@ -124,6 +124,7 @@ data class Settings(
     val overlayShowName: Boolean = true,
     val overlayShowCoords: Boolean = true,
     val overlayShowUpdated: Boolean = true,
+    val overlayShowStyle: Boolean = true,
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -147,6 +148,9 @@ object Prefs {
 
     fun isSystemDark(c: Context): Boolean =
         (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Bumped on every save; the wallpaper engine uses it to notice changes made off-screen. */
+    fun stamp(c: Context): Long = sp(c).getLong("settingsStamp", 0)
 
     fun load(c: Context): Settings {
         val p = sp(c)
@@ -174,6 +178,7 @@ object Prefs {
             overlayShowName = p.getBoolean("overlayName", true),
             overlayShowCoords = p.getBoolean("overlayCoords", true),
             overlayShowUpdated = p.getBoolean("overlayUpdated", true),
+            overlayShowStyle = p.getBoolean("overlayStyleLine", true),
         )
     }
 
@@ -192,6 +197,8 @@ object Prefs {
         .putBoolean("overlayName", s.overlayShowName)
         .putBoolean("overlayCoords", s.overlayShowCoords)
         .putBoolean("overlayUpdated", s.overlayShowUpdated)
+        .putBoolean("overlayStyleLine", s.overlayShowStyle)
+        .putLong("settingsStamp", stamp(c) + 1)
         .remove("apiKey").apply()
 
     /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */
