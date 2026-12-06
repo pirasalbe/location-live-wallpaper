@@ -152,6 +152,14 @@ object Prefs {
         .putInt("bgDim", s.bgDim)
         .remove("apiKey").apply()
 
+    /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */
+    fun debug(c: Context): Boolean = sp(c).getBoolean("debug", false)
+
+    fun setDebug(c: Context, enabled: Boolean) {
+        sp(c).edit().putBoolean("debug", enabled).apply()
+        AppLog.setDebugEnabled(enabled)
+    }
+
     /** URI of the last photo applied by a Tasker action, used to avoid re-importing it every run. */
     fun taskerPhoto(c: Context): String? = sp(c).getString("taskerPhoto", null)
 

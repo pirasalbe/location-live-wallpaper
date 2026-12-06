@@ -84,7 +84,10 @@ class TaskerReceiver : BroadcastReceiver() {
         if (bool("clear_photo") == true) Background.clear(c)
         val photo = string("photo", "background")
         if (photo != null) {
-            val imported = runCatching { Background.import(c, Uri.parse(photo)) }.getOrDefault(false)
+            val imported = runCatching { Background.import(c, Uri.parse(photo)) }
+                .onFailure { AppLog.w("TaskerReceiver", "Could not import background photo", it) }
+                .getOrDefault(false)
+            AppLog.d("TaskerReceiver", "Photo import from intent: ok=$imported")
             if (imported) Prefs.setTaskerPhoto(c, null)
         }
 

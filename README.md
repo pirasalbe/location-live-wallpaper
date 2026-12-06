@@ -35,6 +35,8 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
 - **Tasker/Locale plug-in** with per-field “Unchanged” behavior, plus a manual broadcast receiver.
 - **Tabbed settings** with an inline preview (full-screen toggle). Changes save automatically.
+- **Debug logging** (Info tab) with one-tap log export for troubleshooting. Warnings, errors, and the
+  last crash are always recorded; the switch adds verbose diagnostics.
 - No Play Services dependency: location uses the platform `LocationManager`.
 
 ## Install and set the wallpaper

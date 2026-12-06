@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -91,25 +92,63 @@ object Background {
     @Synchronized
     fun import(c: Context, uri: Uri): Boolean {
         val resolver = c.contentResolver
+        val mime = runCatching { resolver.getType(uri) }.getOrNull()
+        AppLog.d("Background", "import: uri=$uri mime=${mime ?: "unknown"}")
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching { resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
-            .getOrNull() ?: return false
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+            .onFailure { AppLog.w("Background", "Could not read image bounds", it) }
+        AppLog.d("Background", "import: bounds=${bounds.outWidth}x${bounds.outHeight}")
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // Some formats/providers cannot be probed with BitmapFactory. ImageDecoder (API 28+)
+            // handles more cases (HEIF, some document providers), so try it before giving up.
+            val fallback = decodeWithImageDecoder(c, uri)
+            if (fallback == null) {
+                AppLog.w("Background", "Unreadable image (${mime ?: "unknown type"})")
+                return false
+            }
+            return store(c, fallback)
+        }
 
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val raw = runCatching {
+        var raw = runCatching {
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        }.getOrNull() ?: return false
+        }.onFailure { AppLog.w("Background", "BitmapFactory decode failed", it) }.getOrNull()
+        val decodedByImageDecoder = raw == null
+        if (raw == null) raw = decodeWithImageDecoder(c, uri)
+        if (raw == null) {
+            AppLog.w("Background", "Could not decode image (${mime ?: "unknown type"})")
+            return false
+        }
 
-        val orientation = runCatching {
-            resolver.openInputStream(uri)?.use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        // ImageDecoder already applies EXIF orientation; BitmapFactory does not.
+        val bitmap = if (decodedByImageDecoder) raw else rotate(raw, exifOrientation(c, uri))
+        return store(c, bitmap)
+    }
+
+    private fun exifOrientation(c: Context, uri: Uri): Int = runCatching {
+        c.contentResolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }
+    }.onFailure { AppLog.d("Background", "EXIF orientation unavailable: ${it.message}") }
+        .getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+    private fun decodeWithImageDecoder(c: Context, uri: Uri): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { decoder, info, _ ->
+                var sample = 1
+                while (max(info.size.width, info.size.height) / (sample * 2) >= MAX_SIDE) sample *= 2
+                decoder.setTargetSampleSize(sample)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-        val bitmap = rotate(raw, orientation)
+        }.onFailure { AppLog.w("Background", "ImageDecoder decode failed", it) }.getOrNull()
+    }
 
+    private fun store(c: Context, bitmap: Bitmap): Boolean {
         val tmp = File(c.filesDir, "background.jpg.tmp")
         val ok = runCatching {
             tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
@@ -117,10 +156,12 @@ object Background {
             val dest = file(c)
             dest.delete()
             tmp.renameTo(dest)
-        }.isSuccess
+        }.onFailure { AppLog.w("Background", "Could not save photo", it) }.isSuccess
         if (!ok) tmp.delete()
         invalidate()
-        return file(c).length() > 0
+        val saved = file(c).length() > 0
+        AppLog.d("Background", "import: saved=$saved (${file(c).length()} bytes)")
+        return saved
     }
 
     fun draw(c: Context, cv: Canvas, w: Int, h: Int, dimPercent: Int) {

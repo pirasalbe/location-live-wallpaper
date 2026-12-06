@@ -69,6 +69,7 @@ class TaskerEditActivity : AppCompatActivity() {
         runCatching {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }.onFailure {
+            AppLog.w("TaskerEdit", "Could not persist access to $uri", it)
             Toast.makeText(
                 this,
                 "Could not keep access to that photo. The task may not be able to use it later.",
@@ -345,6 +346,7 @@ class TaskerEditActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
         runCatching { pickPhoto.launch(intent) }.onFailure {
+            AppLog.w("TaskerEdit", "Could not open photo picker", it)
             Toast.makeText(this, "No photo picker available", Toast.LENGTH_SHORT).show()
         }
     }

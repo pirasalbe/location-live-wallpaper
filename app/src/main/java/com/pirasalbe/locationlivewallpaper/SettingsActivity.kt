@@ -62,6 +62,7 @@ class SettingsActivity : AppCompatActivity() {
     private val pickPhoto = registerForActivityResult(OpenDocument()) { uri -> uri?.let { importPhoto(it) } }
     private val createBackup = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let { writeBackup(it) } }
     private val openBackup = registerForActivityResult(OpenDocument()) { uri -> uri?.let { readBackup(it) } }
+    private val createLogs = registerForActivityResult(CreateDocument("text/plain")) { uri -> uri?.let { writeLogs(it) } }
 
     private val d get() = resources.displayMetrics.density
     private fun dp(i: Int) = (i * d).toInt()
@@ -403,7 +404,10 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(photoInfo)
         val choosePhoto = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Choose photo"
-            setOnClickListener { pickPhoto.launch(arrayOf("image/*")) }
+            setOnClickListener {
+                runCatching { pickPhoto.launch(arrayOf("image/*")) }
+                    .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
+            }
         }
         content.addView(choosePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         removePhoto = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
@@ -502,6 +506,24 @@ class SettingsActivity : AppCompatActivity() {
                 "Extras: style, earth, map_theme, bg_dim,\n" +
                 "photo, clear_photo, refresh, …",
         ), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        content.addView(title("Debug"))
+        val debugSwitch = MaterialSwitch(this).apply {
+            text = "Debug logging"
+            isChecked = Prefs.debug(this@SettingsActivity)
+        }
+        content.addView(debugSwitch)
+        content.addView(body("Records detailed diagnostics for photo import, rendering and Tasker. Warnings, errors and crashes are always recorded, even with this off."))
+        debugSwitch.setOnCheckedChangeListener { _, checked ->
+            Prefs.setDebug(this@SettingsActivity, checked)
+            AppLog.d("Settings", if (checked) "Debug logging enabled" else "Debug logging disabled")
+        }
+        val exportLogs = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = "Export logs"
+            setOnClickListener { createLogs.launch("location-live-wallpaper-logs.txt") }
+        }
+        content.addView(exportLogs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(body("The file contains device info, the current settings (API keys only as set/not set) and the log, including the previous crash if the app stopped unexpectedly."))
 
         return pageScroll(content)
     }
@@ -758,7 +780,8 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     Render.draw(ctx, settings, previewFix(ctx), w.coerceAtLeast(64), h.coerceAtLeast(64))
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.w("Settings", "Preview render failed (${w}x$h)", e)
                 null
             }
             if (bmp != null) main.post {
@@ -801,15 +824,20 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun importPhoto(uri: Uri) {
+        AppLog.d("Settings", "Photo picked: $uri")
         Toast.makeText(this, "Importing photo…", Toast.LENGTH_SHORT).show()
         ioExec.execute {
-            val ok = runCatching { Background.import(applicationContext, uri) }.getOrDefault(false)
+            val ok = runCatching { Background.import(applicationContext, uri) }
+                .onFailure { AppLog.w("Settings", "Photo import failed", it) }
+                .getOrDefault(false)
+            AppLog.d("Settings", "Photo import finished: ok=$ok")
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 Toast.makeText(
                     this,
-                    if (ok) "Background photo updated" else "Could not read that image",
-                    Toast.LENGTH_SHORT,
+                    if (ok) "Background photo updated"
+                    else "Could not read that image. See Info → Export logs for details.",
+                    Toast.LENGTH_LONG,
                 ).show()
                 syncBackground()
                 if (ok) {
@@ -831,6 +859,20 @@ class SettingsActivity : AppCompatActivity() {
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 Toast.makeText(this, if (ok) "Configuration exported" else "Export failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun writeLogs(uri: Uri) {
+        ioExec.execute {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(AppLog.export(applicationContext).toByteArray())
+                } != null
+            }.onFailure { AppLog.w("Settings", "Could not export logs", it) }.getOrDefault(false)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                Toast.makeText(this, if (ok) "Logs exported" else "Could not export logs", Toast.LENGTH_SHORT).show()
             }
         }
     }

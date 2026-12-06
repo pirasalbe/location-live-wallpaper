@@ -110,8 +110,9 @@ data class TaskerConfig(
             val alreadyApplied = Prefs.taskerPhoto(c) == raw && Background.has(c)
             if (!alreadyApplied) {
                 val ok = runCatching { Background.import(c, Uri.parse(raw)) }
-                    .onFailure { Log.w("TaskerPlugin", "Could not import background photo", it) }
+                    .onFailure { AppLog.w("TaskerPlugin", "Could not import background photo", it) }
                     .getOrDefault(false)
+                AppLog.d("TaskerPlugin", "Photo import from task: ok=$ok")
                 if (ok) {
                     Prefs.setTaskerPhoto(c, raw)
                     photoChanged = true

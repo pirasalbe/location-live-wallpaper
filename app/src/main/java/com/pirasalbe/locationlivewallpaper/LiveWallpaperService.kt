@@ -144,6 +144,7 @@ class LiveWallpaperService : WallpaperService() {
                 if (destroyed || my != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
                 val bitmap = runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
+                    .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
                     .getOrNull() ?: return@execute
                 if (destroyed || my != generation.get()) {
                     bitmap.recycle()
