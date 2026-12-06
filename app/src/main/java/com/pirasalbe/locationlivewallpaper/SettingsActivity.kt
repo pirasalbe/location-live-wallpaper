@@ -989,9 +989,9 @@ class SettingsActivity : AppCompatActivity() {
     private fun persistSettings(force: Boolean = false, notifyWallpaper: Boolean = false) {
         if (suppressAutoSave) return
         val st = currentSettings()
-        if (!force && st == Prefs.load(this)) return
-        Prefs.save(this, st)
-        if (notifyWallpaper) WallpaperBus.request()
+        val changed = force || st != Prefs.load(this)
+        if (changed) Prefs.save(this, st)
+        if (notifyWallpaper && changed) WallpaperBus.request()
     }
 
     private fun updatePreviewLabel() {

@@ -41,6 +41,8 @@ class LiveWallpaperService : WallpaperService() {
         @Volatile private var destroyed = false
         @Volatile private var lastColorsKey = ""
         @Volatile private var configDirty = false
+        /** Settings stamp of the last scheduled render; a newer save forces a redraw. */
+        @Volatile private var lastRenderedStamp = -1L
 
         @Volatile private var width = 0
         @Volatile private var height = 0
@@ -109,6 +111,7 @@ class LiveWallpaperService : WallpaperService() {
             if (visible) {
                 // Reuse the current frame when nothing meaningful changed; screen-on happens a lot.
                 val needsRender = frame == null || configDirty ||
+                    Prefs.stamp(applicationContext) != lastRenderedStamp ||
                     Loc.stored(applicationContext) == null || fixIsStale()
                 if (needsRender) render(fresh = Loc.stored(applicationContext) == null || fixIsStale())
                 else draw()
@@ -139,7 +142,10 @@ class LiveWallpaperService : WallpaperService() {
             val w = width
             val h = height
             val app = applicationContext
+            // Read the stamp before the settings: a save in between simply causes one extra redraw.
+            val stamp = Prefs.stamp(app)
             val settings = Prefs.load(app)
+            lastRenderedStamp = stamp
             worker.execute {
                 if (destroyed || my != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
