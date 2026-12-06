@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper
+package com.pirasalbe.locationlivewallpaper.tasker
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -9,6 +9,8 @@ import android.util.Log
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.pirasalbe.locationlivewallpaper.*
+import com.pirasalbe.locationlivewallpaper.data.*
 
 /** Constants from the Locale/Tasker plug-in API. */
 object TaskerPlugin {

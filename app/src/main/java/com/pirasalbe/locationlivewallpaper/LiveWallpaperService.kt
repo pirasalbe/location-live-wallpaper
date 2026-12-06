@@ -17,6 +17,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import com.pirasalbe.locationlivewallpaper.data.*
 
 /**
  * Lets the settings screen and Tasker ask the live engine to re-render without restarting it.

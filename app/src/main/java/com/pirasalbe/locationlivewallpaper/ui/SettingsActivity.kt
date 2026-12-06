@@ -1,10 +1,8 @@
-package com.pirasalbe.locationlivewallpaper
+package com.pirasalbe.locationlivewallpaper.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.WallpaperManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -31,7 +29,6 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -46,15 +43,15 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
-import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
+import com.pirasalbe.locationlivewallpaper.*
+import com.pirasalbe.locationlivewallpaper.data.*
+import com.pirasalbe.locationlivewallpaper.tasker.*
 
 class SettingsActivity : AppCompatActivity() {
     private val backgroundPermission = registerForActivityResult(RequestPermission()) {
@@ -69,9 +66,6 @@ class SettingsActivity : AppCompatActivity() {
     private val createBackup = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let { writeBackup(it) } }
     private val openBackup = registerForActivityResult(OpenDocument()) { uri -> uri?.let { readBackup(it) } }
     private val createLogs = registerForActivityResult(CreateDocument("text/plain")) { uri -> uri?.let { writeLogs(it) } }
-
-    private val d get() = resources.displayMetrics.density
-    private fun dp(i: Int) = (i * d).toInt()
 
     private var earth = false
     private var style = MapStyle.VOYAGER
@@ -134,11 +128,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var photoInfo: TextView
     private lateinit var removePhoto: MaterialButton
 
-    private val previewExec = Executors.newSingleThreadExecutor()
+    private lateinit var preview: WallpaperPreview
     private val ioExec = Executors.newSingleThreadExecutor()
-    private val previewToken = AtomicInteger()
     private val main = Handler(Looper.getMainLooper())
-    private var previewRunnable: Runnable? = null
     private var saveRunnable: Runnable? = null
     private var suppressAutoSave = false
 
@@ -161,7 +153,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // Keep the live preview pinned to the top third; only the settings scroll below it.
-        val screenH = resources.displayMetrics.heightPixels / d
+        val screenH = resources.displayMetrics.heightPixels / resources.displayMetrics.density
         previewNormalHeight = dp((screenH / 3).roundToInt().coerceIn(160, 260))
 
         previewFrame = FrameLayout(this).apply { setPadding(0, 0, 0, dp(8)) }
@@ -174,6 +166,7 @@ class SettingsActivity : AppCompatActivity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Live wallpaper preview"
         }
+        preview = WallpaperPreview(previewImg)
         previewCard.addView(previewImg, FrameLayout.LayoutParams(-1, -1))
         previewToggle = FloatingActionButton(this).apply {
             id = View.generateViewId()
@@ -276,17 +269,7 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(rootLayout)
 
         // Edge-to-edge: targetSdk 35 enforces it on Android 15 anyway, so handle insets ourselves.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
-            if (previewExpanded) {
-                v.setPadding(0, 0, 0, 0)
-            } else {
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                v.setPadding(dp(20), dp(16) + bars.top, dp(20), maxOf(bars.bottom, ime.bottom))
-            }
-            insets
-        }
+        applyEdgeToEdge(rootLayout, dp(20), dp(16), dp(20)) { !previewExpanded }
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -351,10 +334,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        previewRunnable?.let { main.removeCallbacks(it) }
         saveRunnable?.let { main.removeCallbacks(it) }
-        previewToken.incrementAndGet()
-        previewExec.shutdownNow()
+        preview.destroy()
         ioExec.shutdownNow()
         super.onDestroy()
     }
@@ -397,20 +378,28 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        manualStyleSection.addView(styleDropdown("Style", style) { style = it; schedulePreview() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        manualStyleSection.addView(
+            dropdownField(this, "Style", MapStyle.entries, { it.label }, style) {
+                style = it ?: style; schedulePreview()
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
+        )
         mapSection.addView(manualStyleSection)
 
         lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         lightStyleSection.addView(title("Light style"))
         lightStyleSection.addView(body("Used in Android light mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        lightStyleSection.addView(styleDropdown("Light style", lightStyle) { lightStyle = it; schedulePreview() })
+        lightStyleSection.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyle) {
+            lightStyle = it ?: lightStyle; schedulePreview()
+        })
         mapSection.addView(lightStyleSection)
 
         darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         darkStyleSection.addView(title("Dark style"))
         darkStyleSection.addView(body("Used in Android dark mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        darkStyleSection.addView(styleDropdown("Dark style", darkStyle) { darkStyle = it; schedulePreview() })
+        darkStyleSection.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyle) {
+            darkStyle = it ?: darkStyle; schedulePreview()
+        })
         mapSection.addView(darkStyleSection)
 
         // Shown when the selected style needs a key that is still blank. Tapping it jumps to the
@@ -469,15 +458,18 @@ class SettingsActivity : AppCompatActivity() {
 
         earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         earthSection.addView(title("Earth view"))
-        earthSection.addView(QuantityRow(this, "Zoom", 1f, 3f, 0.1f, zoom, "×",
-            format = { String.format(Locale.US, "%.1f", it) },
-            onChanged = { zoom = it; schedulePreview() }))
-        earthSection.addView(QuantityRow(this, "Tilt (up / down)", 0f, 50f, 1f, tilt, "°",
-            format = { it.roundToInt().toString() },
-            onChanged = { tilt = it; schedulePreview() }))
-        earthSection.addView(QuantityRow(this, "Rotate (left / right)", -70f, 70f, 1f, spin, "°",
-            format = { it.roundToInt().toString() },
-            onChanged = { spin = it; schedulePreview() }))
+        earthSection.addView(SliderRow(this, "Zoom", 1f, 3f, 0.1f, zoom, "×",
+            format = { String.format(Locale.US, "%.1f", it) }) {
+            it?.let { value -> zoom = value; schedulePreview() }
+        })
+        earthSection.addView(SliderRow(this, "Tilt (up / down)", 0f, 50f, 1f, tilt, "°",
+            format = { it.roundToInt().toString() }) {
+            it?.let { value -> tilt = value; schedulePreview() }
+        })
+        earthSection.addView(SliderRow(this, "Rotate (left / right)", -70f, 70f, 1f, spin, "°",
+            format = { it.roundToInt().toString() }) {
+            it?.let { value -> spin = value; schedulePreview() }
+        })
         cloudsSwitch = MaterialSwitch(this).apply {
             text = "Show clouds / weather imagery"
             isChecked = clouds
@@ -485,10 +477,11 @@ class SettingsActivity : AppCompatActivity() {
         earthSection.addView(cloudsSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         content.addView(earthSection)
 
-        content.addView(QuantityRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
+        content.addView(SliderRow(this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(), Prefs.REFRESH_STEP.toFloat(), refreshMin.toFloat(), "min",
-            format = { it.roundToInt().toString() },
-            onChanged = { refreshMin = it.roundToInt(); schedulePreview() }))
+            format = { it.roundToInt().toString() }) {
+            it?.let { value -> refreshMin = value.roundToInt(); schedulePreview() }
+        })
         content.addView(body("The wallpaper re-renders when it becomes visible and on this interval while visible. Longer intervals use less battery.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
@@ -521,9 +514,10 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         content.addView(removePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(QuantityRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, bgDim.toFloat(), "%",
-            format = { it.roundToInt().toString() },
-            onChanged = { bgDim = it.roundToInt(); schedulePreview() }))
+        content.addView(SliderRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, bgDim.toFloat(), "%",
+            format = { it.roundToInt().toString() }) {
+            it?.let { value -> bgDim = value.roundToInt(); schedulePreview() }
+        })
         content.addView(body("The photo is drawn first, then map tiles are blended over it: light styles use multiply, dark styles use screen. Satellite imagery stays opaque. Changing the photo also refreshes the system Material You colors; changing the map style does not.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
@@ -579,8 +573,12 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(styleGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         content.addView(label("Position"))
-        content.addView(positionDropdown(overlayPosition) { overlayPosition = it; schedulePreview() },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        content.addView(
+            dropdownField(this, "Position", OverlayPosition.entries, { it.label }, overlayPosition) {
+                overlayPosition = it ?: overlayPosition; schedulePreview()
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
+        )
 
         content.addView(label("Lines"))
         content.addView(switchRow("Place name", overlayShowName) { overlayShowName = it; schedulePreview() })
@@ -643,7 +641,7 @@ class SettingsActivity : AppCompatActivity() {
 
         content.addView(title("Manual intent"))
         content.addView(body("Advanced automation can send:"))
-        content.addView(codeBlock(
+        content.addView(codeBlock(this,
             "Action: ${TaskerReceiver.ACTION_SET}\n" +
                 "Package: com.pirasalbe.locationlivewallpaper\n" +
                 "Extras: style, earth, map_theme, bg_dim,\n" +
@@ -755,42 +753,6 @@ class SettingsActivity : AppCompatActivity() {
         setOnCheckedChangeListener { _, value -> onChange(value) }
     }
 
-    private fun positionDropdown(initial: OverlayPosition, onSelected: (OverlayPosition) -> Unit): TextInputLayout {
-        val box = TextInputLayout(this).apply {
-            hint = "Position"
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
-        }
-        val auto = MaterialAutoCompleteTextView(this).apply {
-            inputType = InputType.TYPE_NULL
-            setSimpleItems(OverlayPosition.entries.map { it.label }.toTypedArray())
-            setText(initial.label, false)
-        }
-        box.addView(auto)
-        auto.setOnItemClickListener { _, _, position, _ ->
-            OverlayPosition.entries.getOrNull(position)?.let(onSelected)
-        }
-        return box
-    }
-
-    private fun styleDropdown(hint: String, initial: MapStyle, onSelected: (MapStyle) -> Unit): TextInputLayout {
-        val box = TextInputLayout(this).apply {
-            this.hint = hint
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-            endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
-        }
-        val auto = MaterialAutoCompleteTextView(this).apply {
-            inputType = InputType.TYPE_NULL
-            setSimpleItems(MapStyle.entries.map { it.label }.toTypedArray())
-            setText(initial.label, false)
-        }
-        box.addView(auto)
-        auto.setOnItemClickListener { _, _, position, _ ->
-            MapStyle.entries.getOrNull(position)?.let(onSelected)
-        }
-        return box
-    }
-
     private fun keyProviderSection(
         provider: KeyProvider,
         initial: String,
@@ -818,21 +780,6 @@ class SettingsActivity : AppCompatActivity() {
         section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         input.doAfterTextChanged { onChanged(it?.toString() ?: "") }
         return section
-    }
-
-    private fun codeBlock(text: String): MaterialCardView {
-        val code = TextView(this).apply {
-            this.text = text
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
-            setTextIsSelectable(true)
-        }
-        return MaterialCardView(this).apply {
-            radius = dp(12).toFloat()
-            cardElevation = 0f
-            setContentPadding(dp(12), dp(10), dp(12), dp(10))
-            addView(code)
-        }
     }
 
     // ---------------------------------------------------------------- state
@@ -969,10 +916,15 @@ class SettingsActivity : AppCompatActivity() {
         updatePreviewLabel()
         syncKeysStatus()
         scheduleAutoSave()
-        previewRunnable?.let { main.removeCallbacks(it) }
-        val runnable = Runnable { renderPreview() }
-        previewRunnable = runnable
-        main.postDelayed(runnable, 250)
+        val fullscreen = previewExpanded
+        preview.schedule(fullscreen) {
+            currentSettings().let { s ->
+                // Apply the preview-only light/dark override without persisting it.
+                if (s.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null)
+                    s.copy(style = effectiveStyle(), styleSelection = StyleSelection.MANUAL)
+                else s
+            }
+        }
     }
 
     private fun scheduleAutoSave() {
@@ -1023,42 +975,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderPreview() {
-        if (!::previewImg.isInitialized) return
-        val settings = currentSettings().let { s ->
-            // Apply the preview-only light/dark override without persisting it.
-            if (s.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null)
-                s.copy(style = effectiveStyle(), styleSelection = StyleSelection.MANUAL)
-            else s
-        }
-        val token = previewToken.incrementAndGet()
-        val pxW = previewImg.width
-        val pxH = previewImg.height
-        val w = pxW.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 240
-        val h = pxH.takeIf { it > 0 }?.let { (it / d).toInt() } ?: 180
-        val fullscreen = previewExpanded && pxW > 0 && pxH > 0
-        val ctx = applicationContext
-        previewExec.execute {
-            if (token != previewToken.get()) return@execute
-            val bmp = try {
-                if (fullscreen) {
-                    // Render slightly larger than the view: CENTER_CROP then trims the outermost
-                    // pixels, so no edge artifact or 1px background sliver can show on the sides.
-                    Render.drawWallpaper(ctx, settings, previewFix(ctx), pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN)
-                } else {
-                    Render.draw(ctx, settings, previewFix(ctx), w.coerceAtLeast(64), h.coerceAtLeast(64))
-                }
-            } catch (e: Exception) {
-                AppLog.w("Settings", "Preview render failed (${w}x$h)", e)
-                null
-            }
-            if (bmp != null) main.post {
-                if (token == previewToken.get() && !isFinishing) previewImg.setImageBitmap(bmp)
-            }
-        }
-    }
-
-    private fun previewFix(c: Context): Fix = Loc.stored(c) ?: Loc.sample()
 
     // ---------------------------------------------------------------- actions
 
@@ -1222,97 +1138,7 @@ class SettingsActivity : AppCompatActivity() {
     private companion object {
         const val KEY_PREVIEW_EXPANDED = "previewExpanded"
 
-        /** Extra pixels rendered on each axis in fullscreen; CENTER_CROP trims them. */
-        const val EDGE_OVERSCAN = 4
-
         /** The info page is not a tab; it is opened from the info icon. */
         const val INFO_PAGE = 5
-    }
-}
-
-/** Slider + editable numeric field. Both stay in sync, and the field lets you type an exact value. */
-@SuppressLint("ViewConstructor")
-private class QuantityRow(
-    context: Context,
-    label: String,
-    from: Float,
-    to: Float,
-    step: Float,
-    initial: Float,
-    unit: String,
-    private val format: (Float) -> String,
-    private val onChanged: (Float) -> Unit,
-) : LinearLayout(context) {
-    private val slider = Slider(context)
-    private val input = TextInputEditText(context)
-    private var syncing = false
-
-    init {
-        orientation = VERTICAL
-        val d = resources.displayMetrics.density
-        fun dp(i: Int) = (i * d).toInt()
-
-        addView(TextView(context).apply {
-            text = label
-            setTextAppearance(M.style.TextAppearance_Material3_TitleMedium)
-            setPadding(0, dp(20), 0, dp(4))
-        })
-
-        slider.valueFrom = from
-        slider.valueTo = to
-        slider.stepSize = step
-        slider.value = snap(initial)
-
-        input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        input.imeOptions = EditorInfo.IME_ACTION_DONE
-        input.gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        input.setTextAppearance(M.style.TextAppearance_Material3_BodyLarge)
-        input.setText(format(slider.value))
-
-        val box = TextInputLayout(context).apply {
-            hint = unit
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-        }
-        box.addView(input)
-
-        addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(slider, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(box, LinearLayout.LayoutParams(dp(96), -2).apply { marginStart = dp(12) })
-        })
-
-        slider.addOnChangeListener { _, value, _ ->
-            if (syncing) return@addOnChangeListener
-            syncing = true
-            input.setText(format(value))
-            input.setSelection(input.text?.length ?: 0)
-            syncing = false
-            onChanged(value)
-        }
-        input.doAfterTextChanged {
-            if (syncing) return@doAfterTextChanged
-            val typed = input.text?.toString()?.toFloatOrNull() ?: return@doAfterTextChanged
-            val snapped = snap(typed)
-            if (snapped != slider.value) {
-                syncing = true
-                slider.value = snapped
-                syncing = false
-            }
-            onChanged(snapped)
-        }
-        input.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                syncing = true
-                input.setText(format(slider.value))
-                input.setSelection(input.text?.length ?: 0)
-                syncing = false
-            }
-        }
-    }
-
-    private fun snap(value: Float): Float {
-        val steps = ((value - slider.valueFrom) / slider.stepSize).roundToInt()
-        return (slider.valueFrom + steps * slider.stepSize).coerceIn(slider.valueFrom, slider.valueTo)
     }
 }

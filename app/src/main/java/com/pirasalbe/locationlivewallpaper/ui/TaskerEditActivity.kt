@@ -1,28 +1,32 @@
-package com.pirasalbe.locationlivewallpaper
+package com.pirasalbe.locationlivewallpaper.ui
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
-import com.google.android.material.slider.Slider
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.pirasalbe.locationlivewallpaper.*
+import com.pirasalbe.locationlivewallpaper.data.*
+import com.pirasalbe.locationlivewallpaper.tasker.*
 
 /**
  * Tasker/Locale plug-in configuration screen. Tasker launches this with ACTION_EDIT_SETTING and
@@ -38,18 +42,21 @@ class TaskerEditActivity : AppCompatActivity() {
     private var clearPhoto = false
     private var syncingPhoto = false
 
-    private lateinit var styleSpinner: Spinner
-    private lateinit var lightStyleSpinner: Spinner
-    private lateinit var darkStyleSpinner: Spinner
-    private lateinit var refreshRow: OptionalSliderRow
-    private lateinit var dimRow: OptionalSliderRow
-    private lateinit var zoomRow: OptionalSliderRow
-    private lateinit var tiltRow: OptionalSliderRow
-    private lateinit var spinRow: OptionalSliderRow
+    private var styleChoice: MapStyle? = null
+    private var lightStyleChoice: MapStyle? = null
+    private var darkStyleChoice: MapStyle? = null
+    private lateinit var refreshRow: SliderRow
+    private lateinit var dimRow: SliderRow
+    private lateinit var zoomRow: SliderRow
+    private lateinit var tiltRow: SliderRow
+    private lateinit var spinRow: SliderRow
     private lateinit var photoLabel: TextView
     private lateinit var keepPhoto: MaterialRadioButton
     private lateinit var replacePhoto: MaterialRadioButton
     private lateinit var clearPhotoChoice: MaterialRadioButton
+
+    private lateinit var previewImg: ImageView
+    private lateinit var preview: WallpaperPreview
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
@@ -112,6 +119,20 @@ class TaskerEditActivity : AppCompatActivity() {
             text = "Location Live Wallpaper"
             setTextAppearance(M.style.TextAppearance_Material3_HeadlineSmall)
         })
+
+        // Preview of the current app settings with this action's changes applied. It is computed in
+        // memory only: nothing here is persisted until Tasker fires the action.
+        previewImg = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Preview of this action"
+        }
+        preview = WallpaperPreview(previewImg)
+        content.addView(MaterialCardView(this).apply {
+            radius = dp(16).toFloat()
+            cardElevation = 0f
+            setContentPadding(0, 0, 0, 0)
+            addView(previewImg, FrameLayout.LayoutParams(-1, -1))
+        }, LinearLayout.LayoutParams(-1, dp(150)).apply { bottomMargin = dp(8) })
         content.addView(note("Choose what this Tasker action changes. “Unchanged” keeps the current value."))
 
         // Type: map or Earth.
@@ -131,6 +152,7 @@ class TaskerEditActivity : AppCompatActivity() {
                 earthType.id -> true
                 else -> null
             }
+            schedulePreview()
         }
         content.addView(typeGroup)
 
@@ -153,21 +175,29 @@ class TaskerEditActivity : AppCompatActivity() {
                 autoMode.id -> StyleSelection.AUTO_SYSTEM
                 else -> null
             }
+            schedulePreview()
         }
         content.addView(label("Style mode"))
         content.addView(modeGroup)
 
+        styleChoice = existing.style
+        lightStyleChoice = existing.lightStyle
+        darkStyleChoice = existing.darkStyle
+
         content.addView(label("Style (manual)"))
-        styleSpinner = newStyleSpinner(existing.style)
-        content.addView(styleSpinner)
+        content.addView(dropdownField(this, "Style", MapStyle.entries, { it.label }, styleChoice, unchangedLabel = "Unchanged") {
+            styleChoice = it; schedulePreview()
+        })
 
         content.addView(label("Light style (auto system)"))
-        lightStyleSpinner = newStyleSpinner(existing.lightStyle)
-        content.addView(lightStyleSpinner)
+        content.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyleChoice, unchangedLabel = "Unchanged") {
+            lightStyleChoice = it; schedulePreview()
+        })
 
         content.addView(label("Dark style (auto system)"))
-        darkStyleSpinner = newStyleSpinner(existing.darkStyle)
-        content.addView(darkStyleSpinner)
+        content.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyleChoice, unchangedLabel = "Unchanged") {
+            darkStyleChoice = it; schedulePreview()
+        })
 
         // Overlay theme.
         content.addView(heading("Overlay theme"))
@@ -189,20 +219,21 @@ class TaskerEditActivity : AppCompatActivity() {
                 darkTheme.id -> MapTheme.DARK
                 else -> null
             }
+            schedulePreview()
         }
         content.addView(themeGroup)
 
         // Earth controls.
         content.addView(heading("Earth"))
-        zoomRow = OptionalSliderRow(this, "Zoom", 1f, 3f, 0.1f, 1.6f, existing.zoom) {
-            String.format(Locale.US, "%.1f×", it)
-        }
-        tiltRow = OptionalSliderRow(this, "Tilt", 0f, 50f, 1f, 15f, existing.tilt) {
-            "${it.roundToInt()}°"
-        }
-        spinRow = OptionalSliderRow(this, "Spin", -70f, 70f, 1f, 0f, existing.spin) {
-            "${it.roundToInt()}°"
-        }
+        zoomRow = SliderRow(this, "Zoom", 1f, 3f, 0.1f, existing.zoom, "×",
+            optional = true, showInput = false, default = 1.6f,
+            format = { String.format(Locale.US, "%.1f×", it) }) { schedulePreview() }
+        tiltRow = SliderRow(this, "Tilt", 0f, 50f, 1f, existing.tilt, "°",
+            optional = true, showInput = false, default = 15f,
+            format = { "${it.roundToInt()}°" }) { schedulePreview() }
+        spinRow = SliderRow(this, "Spin", -70f, 70f, 1f, existing.spin, "°",
+            optional = true, showInput = false, default = 0f,
+            format = { "${it.roundToInt()}°" }) { schedulePreview() }
         content.addView(zoomRow)
         content.addView(tiltRow)
         content.addView(spinRow)
@@ -222,6 +253,7 @@ class TaskerEditActivity : AppCompatActivity() {
                 offClouds.id -> false
                 else -> null
             }
+            schedulePreview()
         }
         content.addView(label("Clouds / weather imagery"))
         content.addView(cloudsGroup)
@@ -255,6 +287,7 @@ class TaskerEditActivity : AppCompatActivity() {
                     updatePhotoLabel()
                 }
             }
+            schedulePreview()
         }
         replacePhoto.setOnClickListener { choosePhoto() }
         content.addView(photoGroup)
@@ -274,17 +307,19 @@ class TaskerEditActivity : AppCompatActivity() {
         content.addView(note("The photo is imported when the task runs. It must stay available to this app."))
         updatePhotoLabel()
 
-        dimRow = OptionalSliderRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, 35f, existing.bgDim?.toFloat()) {
-            "${it.roundToInt()}%"
-        }
+        dimRow = SliderRow(this, "Photo dimming", 0f, Prefs.BG_DIM_MAX.toFloat(), 5f, existing.bgDim?.toFloat(), "%",
+            optional = true, showInput = false, default = 35f,
+            format = { "${it.roundToInt()}%" }) { schedulePreview() }
         content.addView(dimRow)
 
         // Refresh interval.
         content.addView(heading("Refresh"))
-        refreshRow = OptionalSliderRow(
+        refreshRow = SliderRow(
             this, "Refresh interval", Prefs.REFRESH_MIN.toFloat(), Prefs.REFRESH_MAX.toFloat(),
-            Prefs.REFRESH_STEP.toFloat(), 60f, existing.refreshMin?.toFloat(),
-        ) { "${it.roundToInt()} min" }
+            Prefs.REFRESH_STEP.toFloat(), existing.refreshMin?.toFloat(), "min",
+            optional = true, showInput = false, default = 60f,
+            format = { "${it.roundToInt()} min" },
+        ) { schedulePreview() }
         content.addView(refreshRow)
         content.addView(note("The wallpaper also refreshes when it becomes visible."))
 
@@ -308,16 +343,58 @@ class TaskerEditActivity : AppCompatActivity() {
         buttons.addView(save, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         content.addView(buttons)
 
-        setContentView(ScrollView(this).apply { addView(content) })
+        val scroll = ScrollView(this).apply { addView(content) }
+        setContentView(scroll)
+        previewImg.doOnLayout { schedulePreview() }
+        previewImg.post { schedulePreview() }
+
+        // targetSdk 35 enforces edge-to-edge on Android 15; keep the form clear of the system bars
+        // (and the keyboard) instead of drawing underneath them.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+    }
+
+    /** Current app settings with this action's changes applied, used only for the preview. */
+    private fun previewSettings(): Settings {
+        var s = Prefs.load(this)
+        earth?.let { s = s.copy(earth = it) }
+        styleChoice?.let { s = s.copy(style = it) }
+        styleSelection?.let { s = s.copy(styleSelection = it) }
+        lightStyleChoice?.let { s = s.copy(lightStyle = it) }
+        darkStyleChoice?.let { s = s.copy(darkStyle = it) }
+        mapTheme?.let { s = s.copy(mapTheme = it) }
+        clouds?.let { s = s.copy(clouds = it) }
+        zoomRow.value()?.let { s = s.copy(zoom = it.coerceIn(1f, 3f)) }
+        tiltRow.value()?.let { s = s.copy(tilt = it.coerceIn(0f, 50f)) }
+        spinRow.value()?.let { s = s.copy(spin = it.coerceIn(-70f, 70f)) }
+        refreshRow.value()?.let { s = s.copy(refreshMin = it.roundToInt()) }
+        dimRow.value()?.let { s = s.copy(bgDim = it.roundToInt()) }
+        // A photo picked here is imported when the task runs, so the preview keeps the current one.
+        return s
+    }
+
+    private fun schedulePreview() {
+        if (!::preview.isInitialized) return
+        preview.schedule { previewSettings() }
+    }
+
+    override fun onDestroy() {
+        preview.destroy()
+        super.onDestroy()
     }
 
     private fun saveAndFinish() {
         val config = TaskerConfig(
             earth = earth,
-            style = selectedStyle(styleSpinner),
+            style = styleChoice,
             styleSelection = styleSelection,
-            lightStyle = selectedStyle(lightStyleSpinner),
-            darkStyle = selectedStyle(darkStyleSpinner),
+            lightStyle = lightStyleChoice,
+            darkStyle = darkStyleChoice,
             mapTheme = mapTheme,
             clouds = clouds,
             zoom = zoomRow.value(),
@@ -366,21 +443,6 @@ class TaskerEditActivity : AppCompatActivity() {
         return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "selected photo"
     }
 
-    private fun newStyleSpinner(initial: MapStyle?): Spinner {
-        val items = listOf("Unchanged") + MapStyle.entries.map { it.label }
-        return Spinner(this).apply {
-            adapter = ArrayAdapter(this@TaskerEditActivity, android.R.layout.simple_spinner_item, items).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            setSelection(if (initial == null) 0 else initial.ordinal + 1)
-            setPadding(0, dp(4), 0, dp(4))
-        }
-    }
-
-    private fun selectedStyle(spinner: Spinner): MapStyle? =
-        if (spinner.selectedItemPosition <= 0) null
-        else MapStyle.entries.getOrNull(spinner.selectedItemPosition - 1)
-
     private fun heading(text: String) = TextView(this).apply {
         this.text = text
         setTextAppearance(M.style.TextAppearance_Material3_TitleMedium)
@@ -411,65 +473,5 @@ class TaskerEditActivity : AppCompatActivity() {
     ) = RadioGroup(this).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         buttons.forEach { addView(it) }
-    }
-}
-
-/** Slider with an on/off switch; off means "leave this value unchanged". */
-private class OptionalSliderRow(
-    context: Context,
-    label: String,
-    from: Float,
-    to: Float,
-    step: Float,
-    default: Float,
-    initial: Float?,
-    private val format: (Float) -> String,
-) : LinearLayout(context) {
-    private val toggle = MaterialSwitch(context)
-    private val slider = Slider(context)
-    private val valueText = TextView(context)
-
-    init {
-        orientation = VERTICAL
-        val d = resources.displayMetrics.density
-        fun dp(value: Int) = (value * d).toInt()
-        setPadding(0, dp(12), 0, 0)
-
-        val top = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        toggle.text = label
-        valueText.setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-        top.addView(toggle, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(valueText, LinearLayout.LayoutParams(-2, -2))
-        addView(top)
-
-        slider.valueFrom = from
-        slider.valueTo = to
-        slider.stepSize = step
-        slider.value = snap(initial ?: default)
-        slider.isEnabled = initial != null
-        addView(slider, LinearLayout.LayoutParams(-1, -2))
-
-        toggle.isChecked = initial != null
-        updateText()
-
-        toggle.setOnCheckedChangeListener { _, checked ->
-            slider.isEnabled = checked
-            updateText()
-        }
-        slider.addOnChangeListener { _, _, _ -> updateText() }
-    }
-
-    fun value(): Float? = if (toggle.isChecked) slider.value else null
-
-    private fun updateText() {
-        valueText.text = if (toggle.isChecked) format(slider.value) else "unchanged"
-    }
-
-    private fun snap(value: Float): Float {
-        val steps = ((value - slider.valueFrom) / slider.stepSize).roundToInt()
-        return (slider.valueFrom + steps * slider.stepSize).coerceIn(slider.valueFrom, slider.valueTo)
     }
 }

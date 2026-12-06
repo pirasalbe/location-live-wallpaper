@@ -10,13 +10,13 @@
     <application android:name=".App" android:label="@string/app_name" android:theme="@style/Theme.App"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="true" android:supportsRtl="true">
-        <activity android:name=".SettingsActivity" android:exported="true">
+        <activity android:name=".ui.SettingsActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".TaskerEditActivity" android:exported="true"
+        <activity android:name=".ui.TaskerEditActivity" android:exported="true"
             android:label="@string/tasker_plugin_name"
             android:icon="@mipmap/ic_launcher"
             android:theme="@style/Theme.App">
@@ -32,13 +32,13 @@
             </intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper"/>
         </service>
-        <receiver android:name=".TaskerFireReceiver" android:exported="true"
+        <receiver android:name=".tasker.TaskerFireReceiver" android:exported="true"
             android:label="@string/tasker_plugin_name">
             <intent-filter>
                 <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING"/>
             </intent-filter>
         </receiver>
-        <receiver android:name=".TaskerReceiver" android:exported="true">
+        <receiver android:name=".tasker.TaskerReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="com.pirasalbe.locationlivewallpaper.ACTION_SET"/>
             </intent-filter>

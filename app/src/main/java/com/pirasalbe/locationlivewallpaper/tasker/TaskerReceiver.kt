@@ -1,9 +1,11 @@
-package com.pirasalbe.locationlivewallpaper
+package com.pirasalbe.locationlivewallpaper.tasker
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.pirasalbe.locationlivewallpaper.*
+import com.pirasalbe.locationlivewallpaper.data.*
 
 /**
  * Minimal Tasker/automation entry point. Tasker's "Send Intent" action can target:

@@ -12,6 +12,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import kotlin.math.*
+import com.pirasalbe.locationlivewallpaper.data.*
 
 object Render {
     /** 1 = ~1x1 … 4 = 4x4+. Drives zoom level and how much text/detail is drawn. */

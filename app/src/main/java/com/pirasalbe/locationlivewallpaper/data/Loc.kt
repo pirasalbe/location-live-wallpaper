@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper
+package com.pirasalbe.locationlivewallpaper.data
 
 import android.Manifest
 import android.content.Context
