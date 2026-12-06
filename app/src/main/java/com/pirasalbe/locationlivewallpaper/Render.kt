@@ -19,7 +19,7 @@ object Render {
     fun sizeClass(wDp: Int, hDp: Int) = when (minOf(wDp, hDp)) { in 0..109 -> 1; in 110..199 -> 2; in 200..289 -> 3; else -> 4 }
 
     /** Rounded preview used by settings. Bitmap size is capped for memory friendliness. */
-    fun draw(c: Context, s: Settings, f: Fix, wDp: Int, hDp: Int): Bitmap {
+    fun draw(c: Context, s: Settings, f: Fix, wDp: Int, hDp: Int, backdrop: Bitmap? = null, ignoreStoredPhoto: Boolean = false): Bitmap {
         val d = c.resources.displayMetrics.density
         val k = minOf(1f, 640f / (maxOf(wDp, hDp) * d))
         val u = d * k
@@ -31,7 +31,7 @@ object Render {
         cv.clipPath(Path().apply {
             addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, Path.Direction.CW)
         })
-        paintScene(c, cv, w, h, s, f, sizeClass(wDp, hDp), u)
+        paintScene(c, cv, w, h, s, f, sizeClass(wDp, hDp), u, backdrop, ignoreStoredPhoto)
         return bmp
     }
 
@@ -44,7 +44,10 @@ object Render {
         return bmp
     }
 
-    private fun paintScene(c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, cls: Int, u: Float) {
+    private fun paintScene(
+        c: Context, cv: Canvas, w: Int, h: Int, s: Settings, f: Fix, cls: Int, u: Float,
+        backdrop: Bitmap? = null, ignoreStoredPhoto: Boolean = false,
+    ) {
         val st = s.effectiveStyle(c)
         val dark = if (s.earth) true else when (s.mapTheme) {
             MapTheme.AUTO -> st.dark
@@ -53,8 +56,12 @@ object Render {
         }
 
         // A user photo is the backdrop. Map tiles are then blended over it so streets stay visible.
-        val hasPhoto = Background.has(c) && (s.earth || st != MapStyle.SAT)
-        if (hasPhoto) Background.draw(c, cv, w, h, s.bgDim)
+        // A Tasker preview may pass its own bitmap (or suppress the stored photo) without saving it.
+        val hasPhoto = (backdrop != null || (!ignoreStoredPhoto && Background.has(c))) && (s.earth || st != MapStyle.SAT)
+        if (hasPhoto) {
+            if (backdrop != null) Background.composite(cv, backdrop, w, h, s.bgDim)
+            else Background.draw(c, cv, w, h, s.bgDim)
+        }
         val blend = if (!hasPhoto) null
         else if (dark) PorterDuff.Mode.SCREEN else PorterDuff.Mode.MULTIPLY
 

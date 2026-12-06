@@ -21,15 +21,29 @@ class WallpaperPreview(private val imageView: ImageView) {
     private val token = AtomicInteger()
     private var runnable: Runnable? = null
 
-    /** Schedules a render 250 ms after the last call, so sliders and pickers do not flood it. */
-    fun schedule(fullscreen: Boolean = false, settingsProvider: () -> Settings) {
+    /**
+     * Schedules a render 250 ms after the last call, so sliders and pickers do not flood it.
+     * [backdropProvider] lets the Tasker screen preview a photo that has not been imported yet;
+     * [ignoreStoredPhoto] previews “clear photo” without touching the saved backdrop.
+     */
+    fun schedule(
+        fullscreen: Boolean = false,
+        backdropProvider: () -> android.graphics.Bitmap? = { null },
+        ignoreStoredPhoto: () -> Boolean = { false },
+        settingsProvider: () -> Settings,
+    ) {
         runnable?.let { main.removeCallbacks(it) }
-        val next = Runnable { render(fullscreen, settingsProvider()) }
+        val next = Runnable { render(fullscreen, settingsProvider(), backdropProvider(), ignoreStoredPhoto()) }
         runnable = next
         main.postDelayed(next, 250)
     }
 
-    fun render(fullscreen: Boolean, settings: Settings) {
+    fun render(
+        fullscreen: Boolean,
+        settings: Settings,
+        backdrop: android.graphics.Bitmap? = null,
+        ignoreStoredPhoto: Boolean = false,
+    ) {
         val density = context.resources.displayMetrics.density
         val pxW = imageView.width
         val pxH = imageView.height
@@ -45,7 +59,7 @@ class WallpaperPreview(private val imageView: ImageView) {
                     // Slightly larger than the view: the ImageView crops the extra edge pixels.
                     Render.drawWallpaper(context, settings, fix, pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN)
                 } else {
-                    Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48))
+                    Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48), backdrop, ignoreStoredPhoto)
                 }
             }.onFailure { AppLog.w("Preview", "Render failed", it) }.getOrNull() ?: return@execute
             main.post {

@@ -168,6 +168,11 @@ object Background {
         val f = file(c)
         if (!f.exists()) return
         val bmp = decoded(f, w, h) ?: return
+        composite(cv, bmp, w, h, dimPercent)
+    }
+
+    /** Center-crops [bmp] over the canvas and dims it; shared with the Tasker photo preview. */
+    fun composite(cv: Canvas, bmp: Bitmap, w: Int, h: Int, dimPercent: Int) {
         val scale = max(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
         val dw = bmp.width * scale
         val dh = bmp.height * scale

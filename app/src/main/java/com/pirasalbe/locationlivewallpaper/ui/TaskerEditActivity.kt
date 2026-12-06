@@ -1,6 +1,8 @@
 package com.pirasalbe.locationlivewallpaper.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -16,12 +18,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnLayout
 import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.radiobutton.MaterialRadioButton
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.tabs.TabLayout
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -45,6 +49,8 @@ class TaskerEditActivity : AppCompatActivity() {
     private var savedPhotoUri: String? = null
     private var clearPhoto = false
     private var syncingPhoto = false
+    /** Decoded in memory for the preview only; the real import happens when the task fires. */
+    private var previewBackdrop: Bitmap? = null
 
     private var styleChoice: MapStyle? = null
     private var lightStyleChoice: MapStyle? = null
@@ -73,6 +79,15 @@ class TaskerEditActivity : AppCompatActivity() {
 
     private lateinit var previewImg: ImageView
     private lateinit var preview: WallpaperPreview
+    private lateinit var root: LinearLayout
+    private lateinit var previewFrame: FrameLayout
+    private lateinit var previewCard: MaterialCardView
+    private lateinit var previewToggle: FloatingActionButton
+    private lateinit var tabs: TabLayout
+    private lateinit var contentFrame: FrameLayout
+    private lateinit var buttons: LinearLayout
+    private var previewExpanded = false
+    private var previewNormalHeight = 0
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.data
@@ -81,6 +96,7 @@ class TaskerEditActivity : AppCompatActivity() {
             if (photoUri == null) {
                 photoUri = savedPhotoUri
                 clearPhoto = false
+                previewBackdrop = null
                 syncingPhoto = true
                 if (savedPhotoUri != null) replacePhoto.isChecked = true else keepPhoto.isChecked = true
                 syncingPhoto = false
@@ -102,10 +118,12 @@ class TaskerEditActivity : AppCompatActivity() {
 
         photoUri = uri.toString()
         clearPhoto = false
+        previewBackdrop = decodePreview(uri)
         syncingPhoto = true
         replacePhoto.isChecked = true
         syncingPhoto = false
         updatePhotoLabel()
+        schedulePreview()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,10 +152,11 @@ class TaskerEditActivity : AppCompatActivity() {
         weatherUnit = existing.weatherUnit
         weatherPosition = existing.weatherPosition
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), dp(8))
         }
+        previewNormalHeight = dp(130)
 
         // Pinned preview: it stays visible while the form below scrolls.
         previewImg = ImageView(this).apply {
@@ -145,29 +164,43 @@ class TaskerEditActivity : AppCompatActivity() {
             contentDescription = "Preview of this action"
         }
         preview = WallpaperPreview(previewImg)
-        root.addView(MaterialCardView(this).apply {
+        previewFrame = FrameLayout(this)
+        previewCard = MaterialCardView(this).apply {
             radius = dp(16).toFloat()
             cardElevation = 0f
             setContentPadding(0, 0, 0, 0)
             addView(previewImg, FrameLayout.LayoutParams(-1, -1))
-        }, LinearLayout.LayoutParams(-1, dp(130)).apply { bottomMargin = dp(8) })
+        }
+        previewToggle = FloatingActionButton(this).apply {
+            id = View.generateViewId()
+            setImageResource(R.drawable.ic_fullscreen)
+            contentDescription = "Show full-screen preview"
+            size = FloatingActionButton.SIZE_MINI
+            useCompatPadding = false
+            setOnClickListener { setPreviewExpanded(!previewExpanded) }
+        }
+        previewFrame.addView(previewCard, FrameLayout.LayoutParams(-1, -1))
+        previewFrame.addView(previewToggle, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+            topMargin = dp(8); rightMargin = dp(8)
+        })
+        root.addView(previewFrame, LinearLayout.LayoutParams(-1, previewNormalHeight).apply { bottomMargin = dp(8) })
 
-        val tabs = TabLayout(this).apply {
+        tabs = TabLayout(this).apply {
             tabMode = TabLayout.MODE_FIXED
             tabGravity = TabLayout.GRAVITY_FILL
             addTab(newTab().setText("Configure"))
-            addTab(newTab().setText("Overlay"))
             addTab(newTab().setText("Photo"))
+            addTab(newTab().setText("Overlay"))
         }
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2))
 
         val configurePage = page()
         val overlayPage = page()
         val photoPage = page()
-        val pageScrolls = listOf(configurePage, overlayPage, photoPage).map {
+        val pageScrolls = listOf(configurePage, photoPage, overlayPage).map {
             ScrollView(this).apply { addView(it) }
         }
-        val contentFrame = FrameLayout(this)
+        contentFrame = FrameLayout(this)
         pageScrolls.forEachIndexed { index, scroll ->
             contentFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
             scroll.visibility = if (index == 0) View.VISIBLE else View.GONE
@@ -184,7 +217,7 @@ class TaskerEditActivity : AppCompatActivity() {
         })
 
         // Save / Cancel pinned at the bottom.
-        val buttons = LinearLayout(this).apply {
+        buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
@@ -232,6 +265,10 @@ class TaskerEditActivity : AppCompatActivity() {
         mapStyleSection.addView(heading("Style"))
         mapStyleSection.addView(note("Manual always uses Style. Auto switches between Light style and Dark style with Android's light/dark mode."))
 
+        val manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         val keepMode = radio("Unchanged")
         val manualMode = radio("Manual")
         val autoMode = radio("Auto")
@@ -247,6 +284,7 @@ class TaskerEditActivity : AppCompatActivity() {
                 autoMode.id -> StyleSelection.AUTO_SYSTEM
                 else -> null
             }
+            syncStyleSections(manualStyleSection, lightStyleSection, darkStyleSection)
             schedulePreview()
         }
         mapStyleSection.addView(label("Style mode"))
@@ -256,18 +294,22 @@ class TaskerEditActivity : AppCompatActivity() {
         lightStyleChoice = existing.lightStyle
         darkStyleChoice = existing.darkStyle
 
-        mapStyleSection.addView(label("Style (manual)"))
-        mapStyleSection.addView(dropdownField(this, "Style", MapStyle.entries, { it.label }, styleChoice, unchangedLabel = "Unchanged") {
+        manualStyleSection.addView(label("Style (manual)"))
+        manualStyleSection.addView(dropdownField(this, "Style", MapStyle.entries, { it.label }, styleChoice, unchangedLabel = "Unchanged") {
             styleChoice = it; schedulePreview()
         })
-        mapStyleSection.addView(label("Light style (auto)"))
-        mapStyleSection.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyleChoice, unchangedLabel = "Unchanged") {
+        mapStyleSection.addView(manualStyleSection)
+        lightStyleSection.addView(label("Light style (auto)"))
+        lightStyleSection.addView(dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyleChoice, unchangedLabel = "Unchanged") {
             lightStyleChoice = it; schedulePreview()
         })
-        mapStyleSection.addView(label("Dark style (auto)"))
-        mapStyleSection.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyleChoice, unchangedLabel = "Unchanged") {
+        mapStyleSection.addView(lightStyleSection)
+        darkStyleSection.addView(label("Dark style (auto)"))
+        darkStyleSection.addView(dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyleChoice, unchangedLabel = "Unchanged") {
             darkStyleChoice = it; schedulePreview()
         })
+        mapStyleSection.addView(darkStyleSection)
+        syncStyleSections(manualStyleSection, lightStyleSection, darkStyleSection)
 
         mapStyleSection.addView(heading("Overlay theme"))
         val keepTheme = radio("Unchanged")
@@ -391,16 +433,20 @@ class TaskerEditActivity : AppCompatActivity() {
             when (id) {
                 replacePhoto.id -> {
                     clearPhoto = false
+                    if (previewBackdrop == null && photoUri != null)
+                        previewBackdrop = decodePreview(Uri.parse(photoUri))
                     updatePhotoLabel()
                 }
                 clearPhotoChoice.id -> {
                     clearPhoto = true
                     photoUri = null
+                    previewBackdrop = null
                     updatePhotoLabel()
                 }
                 else -> {
                     clearPhoto = false
                     photoUri = savedPhotoUri
+                    previewBackdrop = null
                     updatePhotoLabel()
                 }
             }
@@ -430,6 +476,16 @@ class TaskerEditActivity : AppCompatActivity() {
         photoPage.addView(dimRow)
 
         setContentView(root)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (previewExpanded) {
+                    setPreviewExpanded(false)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
         previewImg.doOnLayout { schedulePreview() }
         previewImg.post { schedulePreview() }
 
@@ -444,11 +500,55 @@ class TaskerEditActivity : AppCompatActivity() {
         }
     }
 
-    /** Map controls and Earth controls are mutually exclusive, like in the app settings. */
+    /**
+     * Map controls and Earth controls are mutually exclusive, like in the app settings.
+     * “Unchanged” follows whatever the app is currently set to.
+     */
     private fun syncTypeSections(mapStyleSection: LinearLayout, earthSection: LinearLayout) {
-        val isEarth = earth == true
+        val isEarth = earth ?: Prefs.load(this).earth
         mapStyleSection.visibility = if (isEarth) View.GONE else View.VISIBLE
         earthSection.visibility = if (isEarth) View.VISIBLE else View.GONE
+    }
+
+    /** Same idea for Manual vs Auto: “Unchanged” shows the sections of the app's current mode. */
+    private fun syncStyleSections(manual: LinearLayout, light: LinearLayout, dark: LinearLayout) {
+        val auto = (styleSelection ?: Prefs.load(this).styleSelection) == StyleSelection.AUTO_SYSTEM
+        manual.visibility = if (auto) View.GONE else View.VISIBLE
+        light.visibility = if (auto) View.VISIBLE else View.GONE
+        dark.visibility = if (auto) View.VISIBLE else View.GONE
+    }
+
+    private fun setPreviewExpanded(expanded: Boolean) {
+        if (previewExpanded == expanded) return
+        previewExpanded = expanded
+        tabs.visibility = if (expanded) View.GONE else View.VISIBLE
+        contentFrame.visibility = if (expanded) View.GONE else View.VISIBLE
+        buttons.visibility = if (expanded) View.GONE else View.VISIBLE
+        previewFrame.layoutParams = if (expanded) {
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        } else {
+            LinearLayout.LayoutParams(-1, previewNormalHeight)
+        }
+        previewFrame.setPadding(0, 0, 0, if (expanded) 0 else dp(8))
+        previewCard.radius = if (expanded) 0f else dp(16).toFloat()
+        root.setPadding(
+            if (expanded) 0 else dp(20),
+            if (expanded) 0 else dp(16),
+            if (expanded) 0 else dp(20),
+            if (expanded) 0 else dp(8),
+        )
+        previewToggle.setImageResource(if (expanded) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
+        previewToggle.contentDescription =
+            if (expanded) "Exit full-screen preview" else "Show full-screen preview"
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (expanded) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+        root.requestApplyInsets()
+        schedulePreview()
     }
 
     /** Current app settings with this action's changes applied, used only for the preview. */
@@ -483,8 +583,27 @@ class TaskerEditActivity : AppCompatActivity() {
 
     private fun schedulePreview() {
         if (!::preview.isInitialized) return
-        preview.schedule { previewSettings() }
+        val fullscreen = previewExpanded
+        val backdrop = previewBackdrop
+        val cleared = clearPhoto
+        preview.schedule(
+            fullscreen,
+            backdropProvider = { backdrop },
+            ignoreStoredPhoto = { cleared },
+        ) { previewSettings() }
     }
+
+    /** Small in-memory copy of the picked photo, used only to render the preview. */
+    private fun decodePreview(uri: Uri): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 800 && bounds.outHeight / (sample * 2) >= 400) sample *= 2
+        contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.onFailure { AppLog.w("TaskerEdit", "Could not decode the photo for the preview", it) }.getOrNull()
 
     override fun onDestroy() {
         preview.destroy()
