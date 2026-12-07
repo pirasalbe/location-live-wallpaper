@@ -102,9 +102,8 @@ for the wallpaper opens this app's settings screen.
     }
   ],
   "settings": {
-    "earth": false,
-    "style": "VOYAGER",
     "cartoKey": "...",
+    "maptilerKey": "...",
     "openWeatherKey": "...",
     "googleWeatherKey": "...",
     "refreshWithoutWallpaper": false
@@ -112,9 +111,9 @@ for the wallpaper opens this app's settings screen.
 }
 ```
 
-Each entry in `profiles` only carries its profile-specific settings. App-wide settings (API keys and
-the lock-screen refresh override) live once in the root `settings` object, which is a full snapshot
-of the active profile kept for older readers. Older single-profile files are still accepted on import.
+Each entry in `profiles` only carries its profile-specific settings (map/Earth style, overlays,
+refresh interval...). The root `settings` object only holds what every profile shares: API keys and
+the lock-screen refresh override. Older single-profile files are still accepted on import.
 
 - The file contains API keys in plain text. Treat it like a password.
 - Background photos are **not** exported (they are user documents, not configuration values); profiles

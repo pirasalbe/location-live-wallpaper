@@ -55,12 +55,6 @@ object ConfigIO {
         .put("googleWeatherKey", s.googleWeatherKey)
         .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
 
-    /** Full snapshot of one profile, globals included (root of the file, for older readers). */
-    private fun fullJson(s: Settings): JSONObject = profileJson(s).apply {
-        val globals = globalJson(s)
-        globals.keys().forEach { key -> put(key, globals.get(key)) }
-    }
-
     fun export(c: Context): String {
         val version = runCatching {
             c.packageManager.getPackageInfo(c.packageName, 0).versionName
@@ -80,9 +74,8 @@ object ConfigIO {
             .put("version", version)
             .put("activeProfile", Prefs.activeProfileId(c))
             .put("profiles", profiles)
-            // Full snapshot of the active profile, kept for older versions/tools that read a
-            // single settings object. The globals live only here, never inside a profile.
-            .put("settings", fullJson(Prefs.load(c)))
+            // App-wide settings only: per-profile values live inside each profile above.
+            .put("settings", globalJson(Prefs.load(c)))
             .toString(2)
     }
 
