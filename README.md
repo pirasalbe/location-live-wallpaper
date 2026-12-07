@@ -45,7 +45,10 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   background photo. Switch, create, rename, duplicate or delete them from the profile header.
 - **Tasker/Locale plug-in** with two actions: apply a profile, or just refresh the location. The
   plug-in screen has a live preview (also full screen), plus a manual broadcast receiver.
-- **Tabbed settings** with an inline preview (full-screen toggle). Changes save automatically.
+- **Bottom navigation** (Profiles, Settings, Info): the profile header has a dropdown, a
+  new-profile button and an overflow menu (rename/duplicate/delete). Per-profile tabs
+  (Configure, Photo, Overlay) sit under a pinned preview with a full-screen toggle; changes save
+  automatically. Settings hosts the shared options (API keys, location, backup, Tasker, debug).
 - **Debug logging** (info icon next to the tabs) with one-tap log export for troubleshooting. Warnings, errors, and the
   last crash are always recorded; the switch adds verbose diagnostics.
 - No Play Services dependency: location uses the platform `LocationManager`.

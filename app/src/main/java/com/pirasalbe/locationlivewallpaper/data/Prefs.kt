@@ -156,6 +156,8 @@ data class Settings(
     val weatherRefreshMin: Int = 0,
     val openWeatherKey: String = "",
     val googleWeatherKey: String = "",
+    /** Allow Tasker location refreshes when the wallpaper isn't detected (lock-screen-only setups). */
+    val refreshWithoutWallpaper: Boolean = false,
 ) {
     fun key(provider: KeyProvider?): String = when (provider) {
         KeyProvider.CARTO -> cartoKey
@@ -379,6 +381,7 @@ object Prefs {
             weatherRefreshMin = p.getInt(pre + "weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
             openWeatherKey = p.getString("openWeatherKey", "") ?: "",
             googleWeatherKey = p.getString("googleWeatherKey", "") ?: "",
+            refreshWithoutWallpaper = p.getBoolean("refreshWithoutWallpaper", false),
         )
     }
 
@@ -414,6 +417,7 @@ object Prefs {
             .putInt(pre + "weatherRefresh", s.weatherRefreshMin)
             .putString("openWeatherKey", s.openWeatherKey)
             .putString("googleWeatherKey", s.googleWeatherKey)
+            .putBoolean("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
             .putLong("settingsStamp", stamp(c) + 1)
             .remove("apiKey").apply()
     }

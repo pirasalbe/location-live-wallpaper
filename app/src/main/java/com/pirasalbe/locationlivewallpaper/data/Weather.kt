@@ -1,6 +1,7 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import com.pirasalbe.locationlivewallpaper.LiveWallpaperService
 import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -48,6 +49,9 @@ object Weather {
     fun maybeRefresh(c: Context, fix: Fix, force: Boolean = false) {
         val s = Prefs.load(c)
         if (!s.weatherEnabled) return
+        // Same rule as the location refresh: nothing to update when the wallpaper isn't applied,
+        // unless the lock-screen-only override is enabled.
+        if (!LiveWallpaperService.isSet(c) && !s.refreshWithoutWallpaper) return
         val missingKey = when (s.weatherProvider) {
             WeatherProvider.OPEN_METEO -> false
             WeatherProvider.OPEN_WEATHER_MAP -> s.openWeatherKey.isBlank()

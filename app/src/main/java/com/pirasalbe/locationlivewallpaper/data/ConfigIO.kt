@@ -47,6 +47,7 @@ object ConfigIO {
         .put("weatherRefreshMin", s.weatherRefreshMin)
         .put("openWeatherKey", s.openWeatherKey)
         .put("googleWeatherKey", s.googleWeatherKey)
+        .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
 
     fun export(c: Context): String {
         val version = runCatching {
@@ -149,6 +150,7 @@ object ConfigIO {
             weatherRefreshMin = o.optInt("weatherRefreshMin", current.weatherRefreshMin).coerceIn(0, Prefs.REFRESH_MAX),
             openWeatherKey = o.optString("openWeatherKey", current.openWeatherKey),
             googleWeatherKey = o.optString("googleWeatherKey", current.googleWeatherKey),
+            refreshWithoutWallpaper = o.optBoolean("refreshWithoutWallpaper", current.refreshWithoutWallpaper),
         )
     }
 

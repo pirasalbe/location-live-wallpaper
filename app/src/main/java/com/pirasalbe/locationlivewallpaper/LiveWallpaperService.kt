@@ -1,7 +1,9 @@
 package com.pirasalbe.locationlivewallpaper
 
 import android.app.WallpaperColors
+import android.app.WallpaperManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -33,6 +35,16 @@ object WallpaperBus {
 
 class LiveWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = RenderEngine()
+
+    companion object {
+        /** True when this live wallpaper is the one currently applied to the home screen. */
+        fun isSet(c: Context): Boolean = try {
+            WallpaperManager.getInstance(c).wallpaperInfo?.component ==
+                ComponentName(c, LiveWallpaperService::class.java)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     inner class RenderEngine : Engine() {
         private val handler = Handler(Looper.getMainLooper())

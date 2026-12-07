@@ -5,8 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.pirasalbe.locationlivewallpaper.LiveWallpaperService
 import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.Loc
+import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.Profiles
 import org.json.JSONObject
 
@@ -44,7 +46,10 @@ data class TaskerConfig(
     }
 
     fun apply(c: Context) {
-        if (refreshLocation) Loc.get(c, true)
+        // No point in fetching a fix when the wallpaper is not even applied. Lock-screen-only
+        // setups aren't detected by WallpaperManager, so the user can override this in settings.
+        val canRefresh = LiveWallpaperService.isSet(c) || Prefs.load(c).refreshWithoutWallpaper
+        if (refreshLocation && canRefresh) Loc.get(c, true)
         val id = profileId
         if (id != null) {
             // Activation loads the profile's photo and asks the wallpaper to redraw.
@@ -85,10 +90,10 @@ class TaskerFireReceiver : BroadcastReceiver() {
         Thread {
             try {
                 TaskerConfig.fromJson(raw).apply(app)
-                resultCode = Activity.RESULT_OK
+                pending.setResultCode(Activity.RESULT_OK)
             } catch (e: Exception) {
                 Log.e("TaskerFireReceiver", "Failed to apply plug-in configuration", e)
-                resultCode = Activity.RESULT_CANCELED
+                pending.setResultCode(Activity.RESULT_CANCELED)
             } finally {
                 pending.finish()
             }

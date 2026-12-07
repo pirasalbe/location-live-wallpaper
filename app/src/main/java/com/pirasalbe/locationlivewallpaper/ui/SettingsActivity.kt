@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -38,6 +39,7 @@ import androidx.core.view.doOnLayout
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
@@ -102,6 +104,7 @@ class SettingsActivity : AppCompatActivity() {
     private var weatherRefreshMin = 0
     private var openWeatherKey = ""
     private var googleWeatherKey = ""
+    private var refreshWithoutWallpaper = false
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewFrame: FrameLayout
@@ -116,8 +119,12 @@ class SettingsActivity : AppCompatActivity() {
     private var previewDark: Boolean? = null
     private lateinit var tabs: TabLayout
     private lateinit var pages: List<View>
-    private lateinit var infoButton: ImageButton
-    private var infoVisible = false
+    private lateinit var bottomNav: BottomNavigationView
+    private lateinit var pagesHost: FrameLayout
+    private lateinit var profilesPage: LinearLayout
+    private lateinit var settingsPage: View
+    private lateinit var infoPage: View
+    private var currentDestination = DEST_PROFILES
     private lateinit var keysStatus: TextView
     private lateinit var keysScroll: ScrollView
     private lateinit var keyWarning: MaterialCardView
@@ -131,6 +138,7 @@ class SettingsActivity : AppCompatActivity() {
     /** In-memory copy of the active profile's photo, so the preview shows it before import. */
     private var previewBackdrop: Bitmap? = null
     private var previewOwnsStoredPhoto = false
+    private lateinit var profileHeaderView: LinearLayout
 
     private lateinit var modeGroup: MaterialButtonToggleGroup
     private lateinit var bMap: MaterialButton
@@ -172,18 +180,15 @@ class SettingsActivity : AppCompatActivity() {
         weatherRefreshMin = s.weatherRefreshMin
         openWeatherKey = s.openWeatherKey
         googleWeatherKey = s.googleWeatherKey
+        refreshWithoutWallpaper = s.refreshWithoutWallpaper
 
-        // The gear button opens the same screen in "shared settings" mode: no preview and only
-        // the tabs whose settings are global (API keys, location, backup, Tasker, debug, info).
-        if (intent.getBooleanExtra(EXTRA_SHARED, false)) {
-            buildSharedUi()
-            return
-        }
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(16), dp(20), 0)
         }
+        pagesHost = FrameLayout(this)
+        profilesPage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         // Keep the live preview pinned to the top third; only the settings scroll below it.
         val screenH = resources.displayMetrics.heightPixels / resources.displayMetrics.density
@@ -193,6 +198,7 @@ class SettingsActivity : AppCompatActivity() {
         previewCard = MaterialCardView(this).apply {
             radius = dp(24).toFloat()
             cardElevation = dp(2).toFloat()
+            strokeWidth = 0
             setContentPadding(0, 0, 0, 0)
         }
         previewImg = ImageView(this).apply {
@@ -217,7 +223,7 @@ class SettingsActivity : AppCompatActivity() {
                 rightMargin = dp(10)
             },
         )
-        rootLayout.addView(previewFrame, LinearLayout.LayoutParams(-1, previewNormalHeight))
+        profilesPage.addView(previewFrame, LinearLayout.LayoutParams(-1, previewNormalHeight))
 
         previewLabel = TextView(this).apply {
             setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
@@ -225,8 +231,9 @@ class SettingsActivity : AppCompatActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        rootLayout.addView(previewLabel, LinearLayout.LayoutParams(-1, -2))
-        rootLayout.addView(profileHeader(), LinearLayout.LayoutParams(-1, -2))
+        profilesPage.addView(previewLabel, LinearLayout.LayoutParams(-1, -2))
+        profileHeaderView = profileHeader()
+        profilesPage.addView(profileHeaderView, LinearLayout.LayoutParams(-1, -2))
 
         bodyFrame = FrameLayout(this)
         val bodyColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -283,7 +290,36 @@ class SettingsActivity : AppCompatActivity() {
                 rightMargin = dp(4)
             },
         )
-        rootLayout.addView(bodyFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        profilesPage.addView(bodyFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        pagesHost.addView(profilesPage, FrameLayout.LayoutParams(-1, -1))
+        settingsPage = buildSharedPage()
+        pagesHost.addView(settingsPage, FrameLayout.LayoutParams(-1, -1))
+        infoPage = buildInfoPage()
+        pagesHost.addView(infoPage, FrameLayout.LayoutParams(-1, -1))
+        settingsPage.visibility = View.GONE
+        infoPage.visibility = View.GONE
+
+        bottomNav = BottomNavigationView(this).apply {
+            menu.add(0, DEST_PROFILES, 0, "Profiles").setIcon(R.drawable.ic_wallpaper)
+            menu.add(0, DEST_SETTINGS, 1, "Settings").setIcon(R.drawable.ic_settings)
+            menu.add(0, DEST_INFO, 2, "Info").setIcon(R.drawable.ic_info)
+            setOnItemSelectedListener { item ->
+                val target = item.itemId
+                // Leaving the profile pages is the moment to persist their edits.
+                if (currentDestination == DEST_PROFILES && target != DEST_PROFILES) persistSettings()
+                // Coming back after an import/keys change in Settings: reload, don't overwrite.
+                if (target == DEST_PROFILES && Prefs.stamp(this@SettingsActivity) != loadedStamp) {
+                    suppressAutoSave = true
+                    recreate()
+                    return@setOnItemSelectedListener true
+                }
+                showDestination(target)
+                true
+            }
+        }
+        rootLayout.addView(pagesHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        rootLayout.addView(bottomNav, LinearLayout.LayoutParams(-1, -2))
 
         setContentView(rootLayout)
 
@@ -304,11 +340,13 @@ class SettingsActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (previewExpanded) {
-                    setPreviewExpanded(false)
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                when {
+                    previewExpanded -> setPreviewExpanded(false)
+                    currentDestination != DEST_PROFILES -> bottomNav.selectedItemId = DEST_PROFILES
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
         })
@@ -335,9 +373,8 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // A configuration import in the shared settings screen changed the stored profile.
-        // Reload instead of later overwriting it with this screen's stale in-memory values.
-        if (intent.getBooleanExtra(EXTRA_SHARED, false)) return
+        // A configuration import changed the stored profile: reload instead of later
+        // overwriting it with this screen's stale in-memory values.
         if (Prefs.stamp(this) != loadedStamp) {
             suppressAutoSave = true
             recreate()
@@ -358,7 +395,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveRunnable?.let { main.removeCallbacks(it) }
-        preview.destroy()
+        if (::preview.isInitialized) preview.destroy()
         ioExec.shutdownNow()
         super.onDestroy()
     }
@@ -436,7 +473,7 @@ class SettingsActivity : AppCompatActivity() {
             setCardBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorErrorContainer, 0))
             setOnClickListener {
                 persistSettings()
-                startActivity(Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra(EXTRA_SHARED, true))
+                bottomNav.selectedItemId = DEST_SETTINGS
             }
         }
         keyWarningText = TextView(this).apply {
@@ -702,6 +739,11 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         content.addView(grantLocation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        content.addView(switchRow(
+            "Allow refresh when wallpaper isn't detected",
+            refreshWithoutWallpaper,
+        ) { refreshWithoutWallpaper = it; schedulePreview() })
+        content.addView(body("Required for lock-screen-only setups: the system doesn't report the live wallpaper there, so Tasker refreshes would otherwise be skipped. Leave off to avoid needless location updates when the wallpaper isn't applied."))
         syncLocationSection()
 
         content.addView(title("API keys"))
@@ -802,83 +844,45 @@ class SettingsActivity : AppCompatActivity() {
         return pageScroll(content)
     }
 
-    private fun showInfo() {
-        if (infoVisible) return
-        infoVisible = true
-        pages.forEach { it.visibility = View.GONE }
-        pages[INFO_PAGE].visibility = View.VISIBLE
+    // ---------------------------------------------------------------- destinations
+
+    private fun showDestination(id: Int) {
+        currentDestination = id
+        profilesPage.visibility = if (id == DEST_PROFILES) View.VISIBLE else View.GONE
+        settingsPage.visibility = if (id == DEST_SETTINGS) View.VISIBLE else View.GONE
+        infoPage.visibility = if (id == DEST_INFO) View.VISIBLE else View.GONE
     }
 
-    private fun hideInfo() {
-        if (!infoVisible) return
-        infoVisible = false
-        pages[INFO_PAGE].visibility = View.GONE
-        val position = tabs.selectedTabPosition.coerceIn(0, INFO_PAGE - 1)
-        pages[position].visibility = View.VISIBLE
-        updatePreviewThemeFab()
-    }
-
-    // ---------------------------------------------------------------- helpers
-
-    /** Preview-less layout for global settings: Settings + Advanced tabs plus the info page. */
-    private fun buildSharedUi() {
+    /** Shared (global) settings hosted by the Settings destination: API keys, location, backup, debug. */
+    private fun buildSharedPage(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), 0)
+            setPadding(0, dp(8), 0, dp(8))
         }
-        val tabRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        tabs = TabLayout(this).apply {
+        val sharedTabs = TabLayout(this).apply {
             tabMode = TabLayout.MODE_FIXED
             tabGravity = TabLayout.GRAVITY_FILL
             addTab(newTab().setText("Settings"))
             addTab(newTab().setText("Advanced"))
         }
-        tabRow.addView(tabs, LinearLayout.LayoutParams(0, -2, 1f))
-        infoButton = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_info)
-            contentDescription = "About this app"
-            setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
-            val tv = android.util.TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-            setBackgroundResource(tv.resourceId)
-            setOnClickListener { if (infoVisible) hideInfo() else showInfo() }
-        }
-        tabRow.addView(infoButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        root.addView(tabRow, LinearLayout.LayoutParams(-1, -2))
+        root.addView(sharedTabs, LinearLayout.LayoutParams(-1, -2))
 
         val contentFrame = FrameLayout(this)
-        pages = listOf(buildMapSettingsPage(), buildAdvancedPage(), buildInfoPage())
-        pages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        pages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
+        val sharedPages = listOf(buildMapSettingsPage(), buildAdvancedPage())
+        sharedPages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        sharedPages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
         root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
 
-        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+        sharedTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                infoVisible = false
-                pages.forEachIndexed { index, page ->
+                sharedPages.forEachIndexed { index, page ->
                     page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
                 }
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: TabLayout.Tab) {
-                if (infoVisible) hideInfo()
-            }
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (infoVisible) {
-                    hideInfo()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                }
-            }
-        })
-        applyEdgeToEdge(root, dp(20), dp(16), dp(20))
+        return root
     }
 
     /** Profile picker and its actions; selecting a profile activates it. */
@@ -902,64 +906,60 @@ class SettingsActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(0, -2, 1f),
         )
-        val gear = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_settings)
-            contentDescription = "Shared settings"
-            setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
-            val tv = android.util.TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-            setBackgroundResource(tv.resourceId)
-            setOnClickListener {
-                persistSettings()
-                startActivity(Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra(EXTRA_SHARED, true))
+        fun iconButton(icon: Int, description: String, onClick: (View) -> Unit): ImageButton =
+            ImageButton(this).apply {
+                setImageResource(icon)
+                contentDescription = description
+                setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
+                val tv = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+                setBackgroundResource(tv.resourceId)
+                setOnClickListener { onClick(it) }
             }
-        }
-        row.addView(gear, LinearLayout.LayoutParams(dp(48), dp(48)))
-        wrap.addView(row)
-
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun action(text: String, onClick: () -> Unit) = MaterialButton(
-            this, null, android.R.attr.borderlessButtonStyle,
-        ).apply {
-            this.text = text
-            textSize = 12f
-            minWidth = 0
-            setPadding(0, 0, 0, 0)
-            setOnClickListener { onClick() }
-        }
-        actions.addView(action("New") {
+        row.addView(iconButton(R.drawable.ic_add, "New profile") {
             promptProfileName("New profile", "") { name ->
-                val created = Prefs.createProfile(this, name)
-                activateAndReload(created.id)
+                activateAndReload(Prefs.createProfile(this, name).id)
             }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(action("Rename") {
-            promptProfileName("Rename profile", active.name) { name ->
-                Prefs.renameProfile(this, active.id, name)
-                recreate()
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(action("Duplicate") {
-            Prefs.duplicateProfile(this, active.id)?.let { activateAndReload(it.id) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(action("Delete") {
-            if (Prefs.profiles(this).size <= 1) {
-                Toast.makeText(this, "The last profile cannot be deleted", Toast.LENGTH_SHORT).show()
-                return@action
-            }
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Delete “${active.name}”?")
-                .setMessage("Its settings will be removed. Other profiles are not affected.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete") { _, _ ->
-                    if (Prefs.deleteProfile(this, active.id)) {
-                        activateAndReload(Prefs.activeProfileId(this))
-                    }
-                }
-                .show()
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        wrap.addView(actions)
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(iconButton(R.drawable.ic_more_vert, "Profile actions") { anchor ->
+            showProfileMenu(anchor, active)
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        wrap.addView(row)
         return wrap
+    }
+
+    private fun showProfileMenu(anchor: View, active: Prefs.Profile) {
+        PopupMenu(this, anchor).apply {
+            menu.add("Rename").setOnMenuItemClickListener {
+                promptProfileName("Rename profile", active.name) { name ->
+                    Prefs.renameProfile(this@SettingsActivity, active.id, name)
+                    recreate()
+                }
+                true
+            }
+            menu.add("Duplicate").setOnMenuItemClickListener {
+                Prefs.duplicateProfile(this@SettingsActivity, active.id)?.let { activateAndReload(it.id) }
+                true
+            }
+            menu.add("Delete").setOnMenuItemClickListener {
+                if (Prefs.profiles(this@SettingsActivity).size <= 1) {
+                    Toast.makeText(this@SettingsActivity, "The last profile cannot be deleted", Toast.LENGTH_SHORT).show()
+                } else {
+                    MaterialAlertDialogBuilder(this@SettingsActivity)
+                        .setTitle("Delete “${active.name}”?")
+                        .setMessage("Its settings will be removed. Other profiles are not affected.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            if (Prefs.deleteProfile(this@SettingsActivity, active.id)) {
+                                activateAndReload(Prefs.activeProfileId(this@SettingsActivity))
+                            }
+                        }
+                        .show()
+                }
+                true
+            }
+            show()
+        }
     }
 
     private fun promptProfileName(titleText: String, initial: String, onOk: (String) -> Unit) {
@@ -1126,6 +1126,7 @@ class SettingsActivity : AppCompatActivity() {
         weatherRefreshMin = weatherRefreshMin,
         openWeatherKey = openWeatherKey.trim(),
         googleWeatherKey = googleWeatherKey.trim(),
+        refreshWithoutWallpaper = refreshWithoutWallpaper,
     )
 
     private fun effectiveStyle(): MapStyle = when (styleSelection) {
@@ -1250,6 +1251,9 @@ class SettingsActivity : AppCompatActivity() {
         syncKeysStatus()
         scheduleAutoSave()
         Weather.maybeRefresh(this, Loc.stored(this) ?: Loc.sample())
+        if (!::preview.isInitialized) return
+        // While the Settings/Info destinations cover the preview, only saving matters.
+        if (::bottomNav.isInitialized && currentDestination != DEST_PROFILES) return
         val fullscreen = previewExpanded
         val backdrop = previewBackdrop
         val ignoreStored = backdrop == null && !previewOwnsStoredPhoto
@@ -1282,7 +1286,10 @@ class SettingsActivity : AppCompatActivity() {
         if (suppressAutoSave) return
         val st = currentSettings()
         val changed = force || st != Prefs.load(this)
-        if (changed) Prefs.save(this, st)
+        if (changed) {
+            Prefs.save(this, st)
+            loadedStamp = Prefs.stamp(this)
+        }
         if (notifyWallpaper && changed) WallpaperBus.request()
     }
 
@@ -1322,6 +1329,8 @@ class SettingsActivity : AppCompatActivity() {
         if (previewExpanded == expanded) return
         previewExpanded = expanded
         previewLabel.visibility = if (expanded) View.GONE else View.VISIBLE
+        if (::profileHeaderView.isInitialized) profileHeaderView.visibility = if (expanded) View.GONE else View.VISIBLE
+        if (::bottomNav.isInitialized) bottomNav.visibility = if (expanded) View.GONE else View.VISIBLE
         bodyFrame.visibility = if (expanded) View.GONE else View.VISIBLE
         previewFrame.layoutParams = if (expanded) {
             LinearLayout.LayoutParams(-1, 0, 1f)
@@ -1481,9 +1490,9 @@ class SettingsActivity : AppCompatActivity() {
     private companion object {
         const val KEY_PREVIEW_EXPANDED = "previewExpanded"
 
-        /** The info page is not a tab; it is opened from the info icon (shared mode). */
-        const val INFO_PAGE = 2
-
-        const val EXTRA_SHARED = "sharedSettings"
+        /** Bottom navigation destinations. */
+        const val DEST_PROFILES = 1
+        const val DEST_SETTINGS = 2
+        const val DEST_INFO = 3
     }
 }
