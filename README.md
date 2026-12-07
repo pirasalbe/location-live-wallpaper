@@ -79,7 +79,7 @@ for the wallpaper opens this app's settings screen.
 {
   "app": "location-live-wallpaper",
   "format": 2,
-  "version": "1.0.5",
+  "version": "1.0.12",
   "activeProfile": "default",
   "profiles": [
     {
@@ -91,9 +91,6 @@ for the wallpaper opens this app's settings screen.
         "styleSelection": "MANUAL",
         "mapTheme": "AUTO",
         "refreshMin": 60,
-        "cartoKey": "...",
-        "openWeatherKey": "...",
-        "googleWeatherKey": "...",
         "overlayDetails": "AUTO",
         "overlayPosition": "BOTTOM_CENTER",
         "overlayOffsetX": 0,
@@ -103,12 +100,21 @@ for the wallpaper opens this app's settings screen.
         "weatherRefreshMin": 0
       }
     }
-  ]
+  ],
+  "settings": {
+    "earth": false,
+    "style": "VOYAGER",
+    "cartoKey": "...",
+    "openWeatherKey": "...",
+    "googleWeatherKey": "...",
+    "refreshWithoutWallpaper": false
+  }
 }
 ```
 
-Every persisted setting of every profile is exported, including map and weather API keys. Older
-single-profile files are still accepted on import.
+Each entry in `profiles` only carries its profile-specific settings. App-wide settings (API keys and
+the lock-screen refresh override) live once in the root `settings` object, which is a full snapshot
+of the active profile kept for older readers. Older single-profile files are still accepted on import.
 
 - The file contains API keys in plain text. Treat it like a password.
 - Background photos are **not** exported (they are user documents, not configuration values); profiles

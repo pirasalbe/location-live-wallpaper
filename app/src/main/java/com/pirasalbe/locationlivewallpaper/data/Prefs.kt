@@ -251,16 +251,30 @@ object Prefs {
 
     fun setActiveProfile(c: Context, id: String) {
         if (profiles(c).none { it.id == id }) return
-        sp(c).edit().putString("activeProfile", id).apply()
+        // The stamp makes open screens and the wallpaper reload the newly active profile instead
+        // of keeping (and later saving) the previous one's values.
+        sp(c).edit()
+            .putString("activeProfile", id)
+            .putLong("settingsStamp", stamp(c) + 1)
+            .apply()
     }
 
     fun updateProfile(c: Context, updated: Profile) {
         writeProfiles(c, profiles(c).map { if (it.id == updated.id) updated else it })
     }
 
-    fun setProfilePhoto(c: Context, id: String, uri: String?) {
+    /**
+     * Stores (or clears) a profile's photo pointer. [owned] means the backdrop currently in app
+     * storage is this profile's photo; it is only true for the profile that is active.
+     */
+    fun setProfilePhoto(c: Context, id: String, uri: String?, owned: Boolean = false) {
         val prof = profiles(c).firstOrNull { it.id == id } ?: return
-        updateProfile(c, prof.copy(photoUri = uri, photoOwned = uri != null))
+        updateProfile(c, prof.copy(photoUri = uri, photoOwned = owned && uri != null))
+    }
+
+    /** Makes [id] the only profile that owns the stored backdrop. */
+    fun ownPhoto(c: Context, id: String) {
+        writeProfiles(c, profiles(c).map { it.copy(photoOwned = it.id == id) })
     }
 
     fun createProfile(c: Context, name: String): Profile {
@@ -397,7 +411,6 @@ object Prefs {
             .putInt(pre + "mapTheme", s.mapTheme.ordinal).putFloat(pre + "zoom", s.zoom)
             .putFloat(pre + "tilt", s.tilt).putFloat(pre + "spin", s.spin)
             .putBoolean(pre + "clouds", s.clouds).putInt(pre + "refresh", s.refreshMin)
-            .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
             .putInt(pre + "bgDim", s.bgDim)
             .putInt(pre + "overlayDetails", s.overlayDetails.ordinal)
             .putInt(pre + "overlayStyle", s.overlayStyle.ordinal)
@@ -415,11 +428,23 @@ object Prefs {
             .putInt(pre + "weatherOffsetX", s.weatherOffsetX)
             .putInt(pre + "weatherOffsetY", s.weatherOffsetY)
             .putInt(pre + "weatherRefresh", s.weatherRefreshMin)
+            .putLong("settingsStamp", stamp(c) + 1)
+            .remove("apiKey").apply()
+    }
+
+    /**
+     * Writes the app-wide settings (API keys, lock-screen override) to the root namespace.
+     * They are shared by every profile and are never stored inside one.
+     */
+    fun saveGlobals(c: Context, s: Settings) {
+        sp(c).edit()
+            .putString("cartoKey", s.cartoKey)
+            .putString("maptilerKey", s.maptilerKey)
             .putString("openWeatherKey", s.openWeatherKey)
             .putString("googleWeatherKey", s.googleWeatherKey)
             .putBoolean("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
             .putLong("settingsStamp", stamp(c) + 1)
-            .remove("apiKey").apply()
+            .apply()
     }
 
     /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */

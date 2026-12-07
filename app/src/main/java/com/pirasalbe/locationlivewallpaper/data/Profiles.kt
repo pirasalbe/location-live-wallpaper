@@ -15,14 +15,26 @@ object Profiles {
      * A pointer that can no longer be read keeps the current backdrop and is only logged.
      */
     fun activate(c: Context, id: String): Boolean {
-        val profile = Prefs.profiles(c).firstOrNull { it.id == id } ?: return false
+        val profile = Prefs.profiles(c).firstOrNull { it.id == id } ?: run {
+            AppLog.w("Profiles", "activate: unknown profile id $id")
+            return false
+        }
+        AppLog.d("Profiles", "activate: '${profile.name}' (${profile.id}) photo=${profile.photoUri ?: "none"}")
         Prefs.setActiveProfile(c, id)
         val uri = profile.photoUri
         if (uri != null) {
-            val ok = runCatching { Background.import(c, Uri.parse(uri)) }.getOrDefault(false)
-            if (ok) Prefs.updateProfile(c, profile.copy(photoOwned = true))
-            else AppLog.w("Profiles", "Could not load the photo for profile ${profile.name}")
+            val ok = runCatching { Background.import(c, Uri.parse(uri)) }
+                .onFailure { AppLog.w("Profiles", "activate: photo import failed for '${profile.name}'", it) }
+                .getOrDefault(false)
+            if (ok) {
+                // The backdrop can belong to one profile at a time.
+                Prefs.ownPhoto(c, profile.id)
+                AppLog.d("Profiles", "activate: photo loaded for '${profile.name}'")
+            } else {
+                AppLog.w("Profiles", "Could not load the photo for profile ${profile.name}")
+            }
         } else if (!profile.photoOwned) {
+            AppLog.d("Profiles", "activate: no photo, clearing backdrop")
             Background.clear(c)
         }
         WallpaperBus.colorsChanged?.invoke()

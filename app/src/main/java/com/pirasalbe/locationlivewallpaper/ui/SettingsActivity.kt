@@ -159,6 +159,8 @@ class SettingsActivity : AppCompatActivity() {
     private var saveRunnable: Runnable? = null
     private var suppressAutoSave = false
     private var loadedStamp = 0L
+    /** Profile that was active when the photo picker was opened; the callback may arrive later. */
+    private var photoTargetProfileId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
@@ -265,6 +267,7 @@ class SettingsActivity : AppCompatActivity() {
         val fabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
         }
         setWallpaperFab = ExtendedFloatingActionButton(this).apply {
             text = "Set wallpaper"
@@ -286,8 +289,9 @@ class SettingsActivity : AppCompatActivity() {
         bodyFrame.addView(
             fabRow,
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                bottomMargin = dp(16)
-                rightMargin = dp(4)
+                // Room for the FAB shadow, which the parent must not clip.
+                bottomMargin = dp(24)
+                rightMargin = dp(8)
             },
         )
         profilesPage.addView(bodyFrame, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -301,6 +305,9 @@ class SettingsActivity : AppCompatActivity() {
         infoPage.visibility = View.GONE
 
         bottomNav = BottomNavigationView(this).apply {
+            // M3 navigation bar: surface container background, no elevation (flat bar).
+            elevation = 0f
+            setBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorSurfaceContainer, 0))
             menu.add(0, DEST_PROFILES, 0, "Profiles").setIcon(R.drawable.ic_wallpaper)
             menu.add(0, DEST_SETTINGS, 1, "Settings").setIcon(R.drawable.ic_settings)
             menu.add(0, DEST_INFO, 2, "Info").setIcon(R.drawable.ic_info)
@@ -319,12 +326,17 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         rootLayout.addView(pagesHost, LinearLayout.LayoutParams(-1, 0, 1f))
-        rootLayout.addView(bottomNav, LinearLayout.LayoutParams(-1, -2))
 
-        setContentView(rootLayout)
+        // The bottom bar spans the full width and handles its own system-bar inset; only the page
+        // content above it keeps the margins.
+        val screenLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        screenLayout.addView(rootLayout, LinearLayout.LayoutParams(-1, 0, 1f))
+        screenLayout.addView(bottomNav, LinearLayout.LayoutParams(-1, -2))
+        setContentView(screenLayout)
 
         // Edge-to-edge: targetSdk 35 enforces it on Android 15 anyway, so handle insets ourselves.
-        applyEdgeToEdge(rootLayout, dp(20), dp(16), dp(20)) { !previewExpanded }
+        applyEdgeToEdge(screenLayout, bottomBar = bottomNav) { !previewExpanded }
+        syncSystemBarAppearance()
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
@@ -559,6 +571,7 @@ class SettingsActivity : AppCompatActivity() {
         val choosePhoto = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Choose photo"
             setOnClickListener {
+                photoTargetProfileId = Prefs.activeProfileId(this@SettingsActivity)
                 runCatching { pickPhoto.launch(arrayOf("image/*")) }
                     .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
             }
@@ -950,8 +963,10 @@ class SettingsActivity : AppCompatActivity() {
                         .setMessage("Its settings will be removed. Other profiles are not affected.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Delete") { _, _ ->
+                            // The deleted profile is the active one: its in-memory settings must
+                            // not be persisted into the profile that becomes active next.
                             if (Prefs.deleteProfile(this@SettingsActivity, active.id)) {
-                                activateAndReload(Prefs.activeProfileId(this@SettingsActivity))
+                                activateAndReload(Prefs.activeProfileId(this@SettingsActivity), persist = false)
                             }
                         }
                         .show()
@@ -984,7 +999,14 @@ class SettingsActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun activateAndReload(id: String) {
+    private fun activateAndReload(id: String, persist: Boolean = true) {
+        // Save the edits made so far, then freeze this screen: recreate() runs onStop, and that
+        // must not write these in-memory settings into the profile we are switching to.
+        if (persist) persistSettings()
+        suppressAutoSave = true
+        saveRunnable?.let { main.removeCallbacks(it) }
+        saveRunnable = null
+        AppLog.d("Settings", "Switching to profile $id (persist=$persist)")
         Thread {
             Profiles.activate(this, id)
             runOnUiThread { recreate() }
@@ -995,7 +1017,16 @@ class SettingsActivity : AppCompatActivity() {
     private fun loadProfilePhoto() {
         val profile = Prefs.activeProfile(this)
         previewOwnsStoredPhoto = profile.photoUri == null && profile.photoOwned
-        previewBackdrop = profile.photoUri?.let { decodePreview(Uri.parse(it)) }
+        previewBackdrop = profile.photoUri?.let { uri ->
+            decodePreview(Uri.parse(uri)).also {
+                if (it == null) AppLog.w("Settings", "Could not decode the photo of '${profile.name}': $uri")
+            }
+        }
+        AppLog.d(
+            "Settings",
+            "Profile photo: '${profile.name}' uri=${profile.photoUri ?: "none"} " +
+                "owned=${profile.photoOwned} preview=${previewBackdrop != null}",
+        )
     }
 
     /** Small in-memory copy of a profile photo, used only to render the preview. */
@@ -1288,6 +1319,7 @@ class SettingsActivity : AppCompatActivity() {
         val changed = force || st != Prefs.load(this)
         if (changed) {
             Prefs.save(this, st)
+            Prefs.saveGlobals(this, st)
             loadedStamp = Prefs.stamp(this)
         }
         if (notifyWallpaper && changed) WallpaperBus.request()
@@ -1347,6 +1379,13 @@ class SettingsActivity : AppCompatActivity() {
         // Slight overscan so a sub-pixel gap around the card cannot show as a 1px border.
         previewImg.scaleX = if (expanded) 1.02f else 1f
         previewImg.scaleY = if (expanded) 1.02f else 1f
+        // The full-screen preview is edge to edge: drop the page margins while it is shown.
+        rootLayout.setPadding(
+            if (expanded) 0 else dp(20),
+            if (expanded) 0 else dp(16),
+            if (expanded) 0 else dp(20),
+            0,
+        )
         rootLayout.requestApplyInsets()
         previewToggle.setImageResource(if (expanded) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
         previewToggle.contentDescription =
@@ -1359,19 +1398,55 @@ class SettingsActivity : AppCompatActivity() {
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
         }
+        syncSystemBarAppearance()
         previewImg.post { schedulePreview() }
     }
 
+    /** Dark icons on light surfaces; light icons over the black full-screen preview. */
+    private fun syncSystemBarAppearance() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val darkIcons = !previewExpanded && !Prefs.isSystemDark(this)
+        controller.isAppearanceLightStatusBars = darkIcons
+        controller.isAppearanceLightNavigationBars = darkIcons
+    }
+
     private fun importPhoto(uri: Uri) {
-        AppLog.d("Settings", "Photo picked: $uri")
+        val targetId = photoTargetProfileId ?: Prefs.activeProfileId(this)
+        val targetName = Prefs.profiles(this).firstOrNull { it.id == targetId }?.name ?: targetId
+        photoTargetProfileId = null
+        AppLog.d("Settings", "Photo picked for '$targetName' ($targetId): $uri")
+        // The pointer is only useful if the app can still read the document after a restart;
+        // without this the profile photo fails to load the next time the profile is activated.
+        val persisted = runCatching {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            true
+        }.onFailure { AppLog.w("Settings", "Could not keep access to the picked photo", it) }
+            .getOrDefault(false)
+        AppLog.d("Settings", "Photo access persisted=$persisted")
         Toast.makeText(this, "Importing photo…", Toast.LENGTH_SHORT).show()
         ioExec.execute {
-            val ok = runCatching { Background.import(applicationContext, uri) }
-                .onFailure { AppLog.w("Settings", "Photo import failed", it) }
-                .getOrDefault(false)
-            AppLog.d("Settings", "Photo import finished: ok=$ok")
+            // If another profile became active while the picker was open, do not overwrite the
+            // current backdrop: store the pointer only, it loads when that profile is activated.
+            val stillActive = Prefs.activeProfileId(applicationContext) == targetId
+            val ok = if (stillActive) {
+                runCatching { Background.import(applicationContext, uri) }
+                    .onFailure { AppLog.w("Settings", "Photo import failed", it) }
+                    .getOrDefault(false)
+            } else null
+            AppLog.d("Settings", "Photo import for '$targetName': active=$stillActive ok=$ok")
             main.post {
                 if (isFinishing || isDestroyed) return@post
+                // Always remember the pointer on the profile it was picked for. It only owns the
+                // stored backdrop when it was active and the import succeeded.
+                Prefs.setProfilePhoto(applicationContext, targetId, uri.toString(), owned = ok == true)
+                if (ok == null) {
+                    Toast.makeText(
+                        this,
+                        "Photo saved for “$targetName”. It loads when that profile is active.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@post
+                }
                 Toast.makeText(
                     this,
                     if (ok) "Background photo updated"
@@ -1382,7 +1457,6 @@ class SettingsActivity : AppCompatActivity() {
                 if (ok) {
                     previewBackdrop = decodePreview(uri)
                     previewOwnsStoredPhoto = true
-                    Prefs.setProfilePhoto(applicationContext, Prefs.activeProfileId(applicationContext), uri.toString())
                     Prefs.setTaskerPhoto(applicationContext, null)
                     WallpaperBus.colorsChanged?.invoke()
                     refreshWallpaper()

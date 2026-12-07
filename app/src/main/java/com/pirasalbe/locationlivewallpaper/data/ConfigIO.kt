@@ -14,7 +14,8 @@ object ConfigIO {
 
     data class ImportResult(val ok: Boolean, val message: String)
 
-    private fun settingsJson(s: Settings): JSONObject = JSONObject()
+    /** Profile-specific settings only: everything that can differ between profiles. */
+    private fun profileJson(s: Settings): JSONObject = JSONObject()
         .put("earth", s.earth)
         .put("style", s.style.name)
         .put("styleSelection", s.styleSelection.name)
@@ -45,9 +46,20 @@ object ConfigIO {
         .put("weatherOffsetX", s.weatherOffsetX)
         .put("weatherOffsetY", s.weatherOffsetY)
         .put("weatherRefreshMin", s.weatherRefreshMin)
+
+    /** App-wide settings: shared by every profile and stored outside them. */
+    private fun globalJson(s: Settings): JSONObject = JSONObject()
+        .put("cartoKey", s.cartoKey)
+        .put("maptilerKey", s.maptilerKey)
         .put("openWeatherKey", s.openWeatherKey)
         .put("googleWeatherKey", s.googleWeatherKey)
         .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
+
+    /** Full snapshot of one profile, globals included (root of the file, for older readers). */
+    private fun fullJson(s: Settings): JSONObject = profileJson(s).apply {
+        val globals = globalJson(s)
+        globals.keys().forEach { key -> put(key, globals.get(key)) }
+    }
 
     fun export(c: Context): String {
         val version = runCatching {
@@ -59,7 +71,7 @@ object ConfigIO {
                 JSONObject()
                     .put("id", profile.id)
                     .put("name", profile.name)
-                    .put("settings", settingsJson(Prefs.loadFor(c, profile.id)))
+                    .put("settings", profileJson(Prefs.loadFor(c, profile.id)))
             )
         }
         return JSONObject()
@@ -68,8 +80,9 @@ object ConfigIO {
             .put("version", version)
             .put("activeProfile", Prefs.activeProfileId(c))
             .put("profiles", profiles)
-            // Kept for older versions/tools that read a single settings object.
-            .put("settings", settingsJson(Prefs.load(c)))
+            // Full snapshot of the active profile, kept for older versions/tools that read a
+            // single settings object. The globals live only here, never inside a profile.
+            .put("settings", fullJson(Prefs.load(c)))
             .toString(2)
     }
 
@@ -85,7 +98,9 @@ object ConfigIO {
 
         // Old single-profile backup: apply to the active profile, as before.
         val o = root.optJSONObject("settings") ?: root
-        Prefs.save(c, settingsFrom(o, current))
+        val parsed = settingsFrom(o, current)
+        Prefs.save(c, parsed)
+        Prefs.saveGlobals(c, parsed)
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")
     }
 
@@ -102,6 +117,8 @@ object ConfigIO {
         }
         if (list.isEmpty()) return ImportResult(false, "The file does not contain any profile.")
         val active = root.optString("activeProfile").takeIf { id -> list.any { it.id == id } }
+        // Globals live at the root of the file; a profile never carries them.
+        root.optJSONObject("settings")?.let { Prefs.saveGlobals(c, settingsFrom(it, current)) }
         Prefs.replaceProfiles(c, list, active)
         settingsById.forEach { (id, settings) -> Prefs.saveFor(c, id, settings) }
         return ImportResult(true, "Imported ${list.size} profile(s). Reopen the wallpaper to apply them everywhere.")

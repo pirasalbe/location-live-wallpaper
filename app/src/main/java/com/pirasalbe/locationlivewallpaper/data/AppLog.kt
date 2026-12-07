@@ -91,6 +91,7 @@ object AppLog {
             c.packageManager.getPackageInfo(c.packageName, 0).versionName
         }.getOrNull() ?: "?"
         val s = Prefs.load(c)
+        val active = Prefs.activeProfile(c)
         val header = buildString {
             appendLine("Location Live Wallpaper logs")
             appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
@@ -100,6 +101,7 @@ object AppLog {
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Debug logging: ${if (debugEnabled) "on" else "off"}")
+            appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(c).size}")
             appendLine("Settings: earth=${s.earth}, style=${s.style.name}, styleMode=${s.styleSelection.name}, " +
                 "light=${s.lightStyle.name}, dark=${s.darkStyle.name}, theme=${s.mapTheme.name}")
             appendLine("API keys: CARTO=${if (s.cartoKey.isBlank()) "not set" else "set"}, " +
