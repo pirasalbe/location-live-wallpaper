@@ -1,7 +1,12 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 private const val C = "https://a.basemaps.cartocdn.com"
 
@@ -178,76 +183,240 @@ object Prefs {
     /** Bumped on every save; the wallpaper engine uses it to notice changes made off-screen. */
     fun stamp(c: Context): Long = sp(c).getLong("settingsStamp", 0)
 
-    fun load(c: Context): Settings {
+    // ------------------------------------------------------------------ profiles
+
+    const val DEFAULT_PROFILE_ID = "default"
+
+    /**
+     * One named configuration. [photoUri] is a pointer to a user document; [photoOwned] means the
+     * backdrop currently in app storage belongs to this profile (used for the migrated photo,
+     * which has no source URI).
+     */
+    data class Profile(
+        val id: String,
+        val name: String,
+        val photoUri: String? = null,
+        val photoOwned: Boolean = false,
+    )
+
+    /** The default profile keeps the historical unprefixed keys, so existing installs migrate. */
+    private fun prefix(id: String) = if (id == DEFAULT_PROFILE_ID) "" else "p_${id}_"
+
+    fun profiles(c: Context): List<Profile> {
+        val raw = sp(c).getString("profiles", null) ?: return migrateProfile(c)
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Profile(
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    photoUri = o.optString("photoUri", "").takeIf { it.isNotBlank() },
+                    photoOwned = o.optBoolean("photoOwned", false),
+                )
+            }
+        }.getOrNull()
+        return if (parsed.isNullOrEmpty()) migrateProfile(c) else parsed
+    }
+
+    private fun migrateProfile(c: Context): List<Profile> {
+        val owned = File(c.filesDir, "background.jpg").length() > 0
+        val profile = Profile(DEFAULT_PROFILE_ID, "Default", photoOwned = owned)
+        writeProfiles(c, listOf(profile))
+        sp(c).edit().putString("activeProfile", DEFAULT_PROFILE_ID).apply()
+        return listOf(profile)
+    }
+
+    private fun writeProfiles(c: Context, list: List<Profile>) {
+        val arr = JSONArray()
+        list.forEach { prof ->
+            arr.put(JSONObject()
+                .put("id", prof.id)
+                .put("name", prof.name)
+                .put("photoUri", prof.photoUri ?: "")
+                .put("photoOwned", prof.photoOwned))
+        }
+        sp(c).edit().putString("profiles", arr.toString()).apply()
+    }
+
+    fun activeProfileId(c: Context): String {
+        val list = profiles(c)
+        val id = sp(c).getString("activeProfile", null)
+        return if (id != null && list.any { it.id == id }) id else list.first().id
+    }
+
+    fun activeProfile(c: Context): Profile = profiles(c).first { it.id == activeProfileId(c) }
+
+    fun setActiveProfile(c: Context, id: String) {
+        if (profiles(c).none { it.id == id }) return
+        sp(c).edit().putString("activeProfile", id).apply()
+    }
+
+    fun updateProfile(c: Context, updated: Profile) {
+        writeProfiles(c, profiles(c).map { if (it.id == updated.id) updated else it })
+    }
+
+    fun setProfilePhoto(c: Context, id: String, uri: String?) {
+        val prof = profiles(c).firstOrNull { it.id == id } ?: return
+        updateProfile(c, prof.copy(photoUri = uri, photoOwned = uri != null))
+    }
+
+    fun createProfile(c: Context, name: String): Profile {
+        val list = profiles(c).toMutableList()
+        val prof = Profile("p" + System.currentTimeMillis().toString(36), uniqueName(list, name))
+        // Start from the current profile so the new one is immediately usable.
+        saveFor(c, prof.id, load(c))
+        list.add(prof)
+        writeProfiles(c, list)
+        return prof
+    }
+
+    fun duplicateProfile(c: Context, id: String): Profile? {
+        val list = profiles(c).toMutableList()
+        val src = list.firstOrNull { it.id == id } ?: return null
+        val copy = Profile(
+            id = "p" + System.currentTimeMillis().toString(36),
+            name = uniqueName(list, src.name + " copy"),
+            photoUri = src.photoUri,
+            photoOwned = src.photoOwned,
+        )
+        saveFor(c, copy.id, loadFor(c, id))
+        list.add(copy)
+        writeProfiles(c, list)
+        return copy
+    }
+
+    fun renameProfile(c: Context, id: String, name: String) {
+        val list = profiles(c)
+        val prof = list.firstOrNull { it.id == id } ?: return
+        updateProfile(c, prof.copy(name = uniqueName(list.filter { it.id != id }, name.trim().ifBlank { prof.name })))
+    }
+
+    fun deleteProfile(c: Context, id: String): Boolean {
+        val list = profiles(c)
+        if (list.size <= 1) return false
+        val prof = list.firstOrNull { it.id == id } ?: return false
+        val remaining = list.filter { it.id != id }
+        writeProfiles(c, remaining)
+        if (id == activeProfileId(c)) setActiveProfile(c, remaining.first().id)
+        // Remove this profile's stored settings; global keys stay.
+        val pre = prefix(id)
+        if (pre.isNotEmpty()) {
+            val e = sp(c).edit()
+            sp(c).all.keys.filter { it.startsWith(pre) }.forEach { e.remove(it) }
+            e.apply()
+        }
+        // Release the photo permission only when no other profile still points at it.
+        val uri = prof.photoUri
+        if (uri != null && remaining.none { it.photoUri == uri }) {
+            runCatching {
+                c.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        return true
+    }
+
+    /** Replaces the whole profile list (used by configuration import). */
+    fun replaceProfiles(c: Context, list: List<Profile>, activeId: String?) {
+        if (list.isEmpty()) return
+        val e = sp(c).edit()
+        sp(c).all.keys.filter { it.startsWith("p_") }.forEach { e.remove(it) }
+        e.apply()
+        writeProfiles(c, list)
+        setActiveProfile(c, activeId ?: list.first().id)
+    }
+
+    private fun uniqueName(existing: List<Profile>, wanted: String): String {
+        val base = wanted.trim().ifBlank { "Profile" }
+        if (existing.none { it.name == base }) return base
+        var i = 2
+        while (existing.any { it.name == "$base $i" }) i++
+        return "$base $i"
+    }
+
+    // ------------------------------------------------------------------ settings
+
+    fun load(c: Context): Settings = loadFor(c, activeProfileId(c))
+
+    /** Reads one profile. API keys are global and always read from the root namespace. */
+    fun loadFor(c: Context, profileId: String): Settings {
         val p = sp(c)
+        val pre = prefix(profileId)
         // Older builds stored a single "apiKey" (used for MapTiler).
         val legacyKey = p.getString("apiKey", "") ?: ""
-        fun styleAt(key: String, def: Int) = MapStyle.entries[p.getInt(key, def).coerceIn(0, MapStyle.entries.size - 1)]
+        fun styleAt(key: String, def: Int) =
+            MapStyle.entries[p.getInt(pre + key, def).coerceIn(0, MapStyle.entries.size - 1)]
         return Settings(
-            earth = p.getBoolean("earth", false),
+            earth = p.getBoolean(pre + "earth", false),
             style = styleAt("style", MapStyle.VOYAGER.ordinal),
-            styleSelection = StyleSelection.entries[p.getInt("styleSelection", 0).coerceIn(0, StyleSelection.entries.size - 1)],
+            styleSelection = StyleSelection.entries[p.getInt(pre + "styleSelection", 0).coerceIn(0, StyleSelection.entries.size - 1)],
             lightStyle = styleAt("lightStyle", MapStyle.LIGHT.ordinal),
             darkStyle = styleAt("darkStyle", MapStyle.DARK.ordinal),
-            mapTheme = MapTheme.entries[p.getInt("mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
-            zoom = p.getFloat("zoom", 1.6f).coerceIn(1f, 3f),
-            tilt = p.getFloat("tilt", 15f).coerceIn(0f, 50f),
-            spin = p.getFloat("spin", 0f).coerceIn(-70f, 70f),
-            clouds = p.getBoolean("clouds", true),
-            refreshMin = p.getInt("refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
+            mapTheme = MapTheme.entries[p.getInt(pre + "mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
+            zoom = p.getFloat(pre + "zoom", 1.6f).coerceIn(1f, 3f),
+            tilt = p.getFloat(pre + "tilt", 15f).coerceIn(0f, 50f),
+            spin = p.getFloat(pre + "spin", 0f).coerceIn(-70f, 70f),
+            clouds = p.getBoolean(pre + "clouds", true),
+            refreshMin = p.getInt(pre + "refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
             cartoKey = p.getString("cartoKey", "") ?: "",
             maptilerKey = p.getString("maptilerKey", legacyKey) ?: "",
-            bgDim = p.getInt("bgDim", 35).coerceIn(0, BG_DIM_MAX),
-            overlayDetails = OverlayDetails.entries[p.getInt("overlayDetails", 0).coerceIn(0, OverlayDetails.entries.size - 1)],
-            overlayStyle = OverlayStyle.entries[p.getInt("overlayStyle", 0).coerceIn(0, OverlayStyle.entries.size - 1)],
-            overlayPosition = OverlayPosition.entries[p.getInt("overlayPosition", 0).coerceIn(0, OverlayPosition.entries.size - 1)],
-            overlayShowName = p.getBoolean("overlayName", true),
-            overlayShowCoords = p.getBoolean("overlayCoords", true),
-            overlayShowUpdated = p.getBoolean("overlayUpdated", true),
-            overlayShowStyle = p.getBoolean("overlayStyleLine", true),
-            overlayOffsetX = p.getInt("overlayOffsetX", 0),
-            overlayOffsetY = p.getInt("overlayOffsetY", 0),
-            weatherEnabled = p.getBoolean("weather", false),
-            weatherProvider = WeatherProvider.entries[p.getInt("weatherProvider", 0).coerceIn(0, WeatherProvider.entries.size - 1)],
-            weatherUnit = TempUnit.entries[p.getInt("weatherUnit", 0).coerceIn(0, TempUnit.entries.size - 1)],
-            weatherPosition = OverlayPosition.entries[p.getInt("weatherPosition", 5).coerceIn(0, OverlayPosition.entries.size - 1)],
-            weatherOffsetX = p.getInt("weatherOffsetX", 0),
-            weatherOffsetY = p.getInt("weatherOffsetY", 0),
-            weatherRefreshMin = p.getInt("weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
+            bgDim = p.getInt(pre + "bgDim", 35).coerceIn(0, BG_DIM_MAX),
+            overlayDetails = OverlayDetails.entries[p.getInt(pre + "overlayDetails", 0).coerceIn(0, OverlayDetails.entries.size - 1)],
+            overlayStyle = OverlayStyle.entries[p.getInt(pre + "overlayStyle", 0).coerceIn(0, OverlayStyle.entries.size - 1)],
+            overlayPosition = OverlayPosition.entries[p.getInt(pre + "overlayPosition", 0).coerceIn(0, OverlayPosition.entries.size - 1)],
+            overlayShowName = p.getBoolean(pre + "overlayName", true),
+            overlayShowCoords = p.getBoolean(pre + "overlayCoords", true),
+            overlayShowUpdated = p.getBoolean(pre + "overlayUpdated", true),
+            overlayShowStyle = p.getBoolean(pre + "overlayStyleLine", true),
+            overlayOffsetX = p.getInt(pre + "overlayOffsetX", 0),
+            overlayOffsetY = p.getInt(pre + "overlayOffsetY", 0),
+            weatherEnabled = p.getBoolean(pre + "weather", false),
+            weatherProvider = WeatherProvider.entries[p.getInt(pre + "weatherProvider", 0).coerceIn(0, WeatherProvider.entries.size - 1)],
+            weatherUnit = TempUnit.entries[p.getInt(pre + "weatherUnit", 0).coerceIn(0, TempUnit.entries.size - 1)],
+            weatherPosition = OverlayPosition.entries[p.getInt(pre + "weatherPosition", 5).coerceIn(0, OverlayPosition.entries.size - 1)],
+            weatherOffsetX = p.getInt(pre + "weatherOffsetX", 0),
+            weatherOffsetY = p.getInt(pre + "weatherOffsetY", 0),
+            weatherRefreshMin = p.getInt(pre + "weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
             openWeatherKey = p.getString("openWeatherKey", "") ?: "",
             googleWeatherKey = p.getString("googleWeatherKey", "") ?: "",
         )
     }
 
-    fun save(c: Context, s: Settings) = sp(c).edit()
-        .putBoolean("earth", s.earth).putInt("style", s.style.ordinal)
-        .putInt("styleSelection", s.styleSelection.ordinal)
-        .putInt("lightStyle", s.lightStyle.ordinal).putInt("darkStyle", s.darkStyle.ordinal)
-        .putInt("mapTheme", s.mapTheme.ordinal).putFloat("zoom", s.zoom)
-        .putFloat("tilt", s.tilt).putFloat("spin", s.spin)
-        .putBoolean("clouds", s.clouds).putInt("refresh", s.refreshMin)
-        .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
-        .putInt("bgDim", s.bgDim)
-        .putInt("overlayDetails", s.overlayDetails.ordinal)
-        .putInt("overlayStyle", s.overlayStyle.ordinal)
-        .putInt("overlayPosition", s.overlayPosition.ordinal)
-        .putBoolean("overlayName", s.overlayShowName)
-        .putBoolean("overlayCoords", s.overlayShowCoords)
-        .putBoolean("overlayUpdated", s.overlayShowUpdated)
-        .putBoolean("overlayStyleLine", s.overlayShowStyle)
-        .putInt("overlayOffsetX", s.overlayOffsetX)
-        .putInt("overlayOffsetY", s.overlayOffsetY)
-        .putBoolean("weather", s.weatherEnabled)
-        .putInt("weatherProvider", s.weatherProvider.ordinal)
-        .putInt("weatherUnit", s.weatherUnit.ordinal)
-        .putInt("weatherPosition", s.weatherPosition.ordinal)
-        .putInt("weatherOffsetX", s.weatherOffsetX)
-        .putInt("weatherOffsetY", s.weatherOffsetY)
-        .putInt("weatherRefresh", s.weatherRefreshMin)
-        .putString("openWeatherKey", s.openWeatherKey)
-        .putString("googleWeatherKey", s.googleWeatherKey)
-        .putLong("settingsStamp", stamp(c) + 1)
-        .remove("apiKey").apply()
+    fun save(c: Context, s: Settings) = saveFor(c, activeProfileId(c), s)
+
+    /** Writes one profile. API keys are global and always written to the root namespace. */
+    fun saveFor(c: Context, profileId: String, s: Settings) {
+        val pre = prefix(profileId)
+        sp(c).edit()
+            .putBoolean(pre + "earth", s.earth).putInt(pre + "style", s.style.ordinal)
+            .putInt(pre + "styleSelection", s.styleSelection.ordinal)
+            .putInt(pre + "lightStyle", s.lightStyle.ordinal).putInt(pre + "darkStyle", s.darkStyle.ordinal)
+            .putInt(pre + "mapTheme", s.mapTheme.ordinal).putFloat(pre + "zoom", s.zoom)
+            .putFloat(pre + "tilt", s.tilt).putFloat(pre + "spin", s.spin)
+            .putBoolean(pre + "clouds", s.clouds).putInt(pre + "refresh", s.refreshMin)
+            .putString("cartoKey", s.cartoKey).putString("maptilerKey", s.maptilerKey)
+            .putInt(pre + "bgDim", s.bgDim)
+            .putInt(pre + "overlayDetails", s.overlayDetails.ordinal)
+            .putInt(pre + "overlayStyle", s.overlayStyle.ordinal)
+            .putInt(pre + "overlayPosition", s.overlayPosition.ordinal)
+            .putBoolean(pre + "overlayName", s.overlayShowName)
+            .putBoolean(pre + "overlayCoords", s.overlayShowCoords)
+            .putBoolean(pre + "overlayUpdated", s.overlayShowUpdated)
+            .putBoolean(pre + "overlayStyleLine", s.overlayShowStyle)
+            .putInt(pre + "overlayOffsetX", s.overlayOffsetX)
+            .putInt(pre + "overlayOffsetY", s.overlayOffsetY)
+            .putBoolean(pre + "weather", s.weatherEnabled)
+            .putInt(pre + "weatherProvider", s.weatherProvider.ordinal)
+            .putInt(pre + "weatherUnit", s.weatherUnit.ordinal)
+            .putInt(pre + "weatherPosition", s.weatherPosition.ordinal)
+            .putInt(pre + "weatherOffsetX", s.weatherOffsetX)
+            .putInt(pre + "weatherOffsetY", s.weatherOffsetY)
+            .putInt(pre + "weatherRefresh", s.weatherRefreshMin)
+            .putString("openWeatherKey", s.openWeatherKey)
+            .putString("googleWeatherKey", s.googleWeatherKey)
+            .putLong("settingsStamp", stamp(c) + 1)
+            .remove("apiKey").apply()
+    }
 
     /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */
     fun debug(c: Context): Boolean = sp(c).getBoolean("debug", false)

@@ -41,9 +41,10 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
 - **Material You color refresh**: changing or removing the background photo tells the system to
   re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
   Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
-- **Tasker/Locale plug-in** with two actions (change settings, or just refresh the location),
-  per-field “Unchanged” behavior, a tabbed configuration screen with a live preview, plus a manual
-  broadcast receiver.
+- **Profiles**: named configurations with their own map, overlays, weather, refresh interval and
+  background photo. Switch, create, rename, duplicate or delete them from the profile header.
+- **Tasker/Locale plug-in** with two actions: apply a profile, or just refresh the location. The
+  plug-in screen has a live preview (also full screen), plus a manual broadcast receiver.
 - **Tabbed settings** with an inline preview (full-screen toggle). Changes save automatically.
 - **Debug logging** (info icon next to the tabs) with one-tap log export for troubleshooting. Warnings, errors, and the
   last crash are always recorded; the switch adds verbose diagnostics.
@@ -69,72 +70,62 @@ for the wallpaper opens this app's settings screen.
 
 ## Export / import
 
-**Advanced → Export configuration** writes a JSON file:
+**Advanced → Export configuration** writes a JSON file with every profile and the global API keys:
 
 ```json
 {
   "app": "location-live-wallpaper",
-  "format": 1,
-  "version": "1.0.0",
-  "settings": {
-    "earth": false,
-    "style": "VOYAGER",
-    "styleSelection": "MANUAL",
-    "lightStyle": "LIGHT",
-    "darkStyle": "DARK",
-    "mapTheme": "AUTO",
-    "zoom": 1.6,
-    "tilt": 15.0,
-    "spin": 0.0,
-    "clouds": true,
-    "refreshMin": 60,
-    "cartoKey": "...",
-    "maptilerKey": "...",
-    "openWeatherKey": "...",
-    "googleWeatherKey": "...",
-    "bgDim": 35,
-    "overlayDetails": "AUTO",
-    "overlayPosition": "BOTTOM_CENTER",
-    "overlayOffsetX": 0,
-    "weatherEnabled": true,
-    "weatherProvider": "OPEN_METEO",
-    "weatherPosition": "TOP_END",
-    "weatherRefreshMin": 0
-  }
+  "format": 2,
+  "version": "1.0.5",
+  "activeProfile": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "name": "Default",
+      "settings": {
+        "earth": false,
+        "style": "VOYAGER",
+        "styleSelection": "MANUAL",
+        "mapTheme": "AUTO",
+        "refreshMin": 60,
+        "cartoKey": "...",
+        "openWeatherKey": "...",
+        "googleWeatherKey": "...",
+        "overlayDetails": "AUTO",
+        "overlayPosition": "BOTTOM_CENTER",
+        "overlayOffsetX": 0,
+        "weatherEnabled": true,
+        "weatherProvider": "OPEN_METEO",
+        "weatherPosition": "TOP_END",
+        "weatherRefreshMin": 0
+      }
+    }
+  ]
 }
 ```
 
-Every persisted setting is exported, including map and weather API keys, overlay and weather options.
+Every persisted setting of every profile is exported, including map and weather API keys. Older
+single-profile files are still accepted on import.
 
 - The file contains API keys in plain text. Treat it like a password.
-- The background photo itself is not exported (it is a local image, not a configuration value).
-- Import accepts the same format; unknown or invalid values fall back to the current settings.
+- Background photos are **not** exported (they are user documents, not configuration values); profiles
+  keep their photo pointers locally.
+- Import restores all profiles and the exported active profile; invalid values fall back to the current
+  settings, and photos have to be picked again on a new device.
 
 ## Tasker and automation
 
 The app registers **two Tasker/Locale plug-in actions**. In Tasker:
 
 1. Create a task → **+** → **Plugin** → **Location Live Wallpaper**.
-2. Configure the action. Every field can be left **Unchanged**, so a task only changes what it needs.
-   The configuration screen has the same tabs as the app (Configure, Photo, Overlay), with a live
-   preview pinned on top; tap the preview's expand button to see it full screen.
-3. **Location Live Wallpaper: Refresh location** is a second action that only fetches a new
-   location fix and redraws the wallpaper.
+2. Pick a **profile** from the list, and optionally enable **Force location refresh**. The screen
+   shows a live preview of the chosen profile (tap its expand button for full screen).
+3. **Location Live Wallpaper: Refresh location** is a second action that only fetches a new location
+   fix and redraws the wallpaper.
 
-The plug-in can change:
-
-- **Type**: Map or Earth.
-- **Style mode**: Manual or Auto system.
-- **Style**: any map style (manual).
-- **Light style / Dark style**: used by Auto system.
-- **Overlay theme**: Match style / Light / Dark.
-- **Earth controls**: zoom, tilt, spin, clouds.
-- **Background photo**: replace with a picked image or clear the current one. The picked `content://`
-  URI is stored with a persistable permission and imported when the action fires. Re-running an action
-  with the same photo does not re-import or re-encode it.
-- **Refresh interval** and **photo dimming**.
-- **Overlay details**: visibility, style, position, offsets and displayed lines.
-- **Weather overlay**: on/off, provider, unit, position and offsets.
+Applying a profile also loads that profile's background photo and refreshes the system colors when the
+photo changes. Profiles are managed in the app; the gear next to the profile picker opens the shared
+settings (API keys, location permission, backup, Tasker/debug info).
 
 API keys stay in the app and are deliberately not exposed to Tasker.
 
@@ -243,7 +234,8 @@ app/src/main/java/com/pirasalbe/locationlivewallpaper/
   App.kt                  Application entry point (logging init)
   LiveWallpaperService.kt WallpaperService, refresh loop, color computation
   Render.kt               Map/globe/overlay rendering into a Bitmap
-  data/                   Prefs, ConfigIO, Loc, Net, Background, AppLog, Weather
+  data/                   Prefs (settings + profiles), Profiles (activation),
+                          ConfigIO, Loc, Net, Background, AppLog, Weather
   tasker/                 TaskerPlugin (API constants, config model, fire receiver),
                           TaskerReceiver (manual broadcast-intent entry point)
   ui/                     SettingsActivity, TaskerEditActivity, TaskerRefreshActivity,
@@ -260,10 +252,12 @@ other hosts without touching the settings or location plumbing.
 - Live-wallpaper color extraction is system-dependent. `onComputeColors` is honored from Android 8.1
   onward; the launcher/OEM can still cache or override palettes.
 - Satellite mode ignores the background photo because the imagery is opaque.
-- The Tasker plug-in uses fixed values; Tasker variables (`%…`) are not resolved yet.
+- The Tasker plug-in selects a profile; it cannot edit individual settings (do that in the app).
 - The weather overlay needs network access; without it the last cached value stays (or nothing is shown).
 - Home and lock screen cannot use separate settings: the live-wallpaper engine does not expose which
   surface it is drawing.
+- A profile's photo is a pointer to a document on the device; if the document is deleted or its
+  permission is lost, the profile keeps the last loaded backdrop and asks for a new photo.
 - A Muzei artwork source is a possible follow-up; the current repo ships the standalone wallpaper only.
 
 ## F-Droid

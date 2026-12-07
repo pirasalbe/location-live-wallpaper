@@ -1,61 +1,74 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Plain-JSON backup of everything the app stores except the wallpaper photo itself.
- * Keys are included verbatim, so the exported file is a secret: treat it like a password.
+ * Plain-JSON backup of every profile and global setting the app stores, except photos.
+ * API keys are included verbatim, so the exported file is a secret: treat it like a password.
  */
 object ConfigIO {
     const val APP_ID = "location-live-wallpaper"
-    const val FORMAT = 1
+    const val FORMAT = 2
 
     data class ImportResult(val ok: Boolean, val message: String)
 
+    private fun settingsJson(s: Settings): JSONObject = JSONObject()
+        .put("earth", s.earth)
+        .put("style", s.style.name)
+        .put("styleSelection", s.styleSelection.name)
+        .put("lightStyle", s.lightStyle.name)
+        .put("darkStyle", s.darkStyle.name)
+        .put("mapTheme", s.mapTheme.name)
+        .put("zoom", s.zoom.toDouble())
+        .put("tilt", s.tilt.toDouble())
+        .put("spin", s.spin.toDouble())
+        .put("clouds", s.clouds)
+        .put("refreshMin", s.refreshMin)
+        .put("cartoKey", s.cartoKey)
+        .put("maptilerKey", s.maptilerKey)
+        .put("bgDim", s.bgDim)
+        .put("overlayDetails", s.overlayDetails.name)
+        .put("overlayStyle", s.overlayStyle.name)
+        .put("overlayPosition", s.overlayPosition.name)
+        .put("overlayName", s.overlayShowName)
+        .put("overlayCoords", s.overlayShowCoords)
+        .put("overlayUpdated", s.overlayShowUpdated)
+        .put("overlayStyleLine", s.overlayShowStyle)
+        .put("overlayOffsetX", s.overlayOffsetX)
+        .put("overlayOffsetY", s.overlayOffsetY)
+        .put("weatherEnabled", s.weatherEnabled)
+        .put("weatherProvider", s.weatherProvider.name)
+        .put("weatherUnit", s.weatherUnit.name)
+        .put("weatherPosition", s.weatherPosition.name)
+        .put("weatherOffsetX", s.weatherOffsetX)
+        .put("weatherOffsetY", s.weatherOffsetY)
+        .put("weatherRefreshMin", s.weatherRefreshMin)
+        .put("openWeatherKey", s.openWeatherKey)
+        .put("googleWeatherKey", s.googleWeatherKey)
+
     fun export(c: Context): String {
-        val s = Prefs.load(c)
         val version = runCatching {
             c.packageManager.getPackageInfo(c.packageName, 0).versionName
         }.getOrNull() ?: "?"
-        val settings = JSONObject()
-            .put("earth", s.earth)
-            .put("style", s.style.name)
-            .put("styleSelection", s.styleSelection.name)
-            .put("lightStyle", s.lightStyle.name)
-            .put("darkStyle", s.darkStyle.name)
-            .put("mapTheme", s.mapTheme.name)
-            .put("zoom", s.zoom.toDouble())
-            .put("tilt", s.tilt.toDouble())
-            .put("spin", s.spin.toDouble())
-            .put("clouds", s.clouds)
-            .put("refreshMin", s.refreshMin)
-            .put("cartoKey", s.cartoKey)
-            .put("maptilerKey", s.maptilerKey)
-            .put("bgDim", s.bgDim)
-            .put("overlayDetails", s.overlayDetails.name)
-            .put("overlayStyle", s.overlayStyle.name)
-            .put("overlayPosition", s.overlayPosition.name)
-            .put("overlayName", s.overlayShowName)
-            .put("overlayCoords", s.overlayShowCoords)
-            .put("overlayUpdated", s.overlayShowUpdated)
-            .put("overlayStyleLine", s.overlayShowStyle)
-            .put("overlayOffsetX", s.overlayOffsetX)
-            .put("overlayOffsetY", s.overlayOffsetY)
-            .put("weatherEnabled", s.weatherEnabled)
-            .put("weatherProvider", s.weatherProvider.name)
-            .put("weatherUnit", s.weatherUnit.name)
-            .put("weatherPosition", s.weatherPosition.name)
-            .put("weatherOffsetX", s.weatherOffsetX)
-            .put("weatherOffsetY", s.weatherOffsetY)
-            .put("weatherRefreshMin", s.weatherRefreshMin)
-            .put("openWeatherKey", s.openWeatherKey)
-            .put("googleWeatherKey", s.googleWeatherKey)
+        val profiles = JSONArray()
+        Prefs.profiles(c).forEach { profile ->
+            profiles.put(
+                JSONObject()
+                    .put("id", profile.id)
+                    .put("name", profile.name)
+                    .put("settings", settingsJson(Prefs.loadFor(c, profile.id)))
+            )
+        }
         return JSONObject()
             .put("app", APP_ID)
             .put("format", FORMAT)
             .put("version", version)
-            .put("settings", settings)
+            .put("activeProfile", Prefs.activeProfileId(c))
+            .put("profiles", profiles)
+            // Kept for older versions/tools that read a single settings object.
+            .put("settings", settingsJson(Prefs.load(c)))
             .toString(2)
     }
 
@@ -65,8 +78,36 @@ object ConfigIO {
         } catch (e: Exception) {
             return ImportResult(false, "Not a valid JSON file.")
         }
-        val o = root.optJSONObject("settings") ?: root
         val current = Prefs.load(c)
+        val profiles = root.optJSONArray("profiles")
+        if (profiles != null) return importProfiles(c, root, profiles, current)
+
+        // Old single-profile backup: apply to the active profile, as before.
+        val o = root.optJSONObject("settings") ?: root
+        Prefs.save(c, settingsFrom(o, current))
+        return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")
+    }
+
+    private fun importProfiles(c: Context, root: JSONObject, arr: JSONArray, current: Settings): ImportResult {
+        val list = mutableListOf<Prefs.Profile>()
+        val settingsById = LinkedHashMap<String, Settings>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val name = o.optString("name").takeIf { it.isNotBlank() } ?: "Profile ${i + 1}"
+            // Photo pointers are deliberately not imported: they point at files on another device.
+            list += Prefs.Profile(id, name)
+            settingsById[id] = settingsFrom(o.optJSONObject("settings") ?: JSONObject(), current)
+        }
+        if (list.isEmpty()) return ImportResult(false, "The file does not contain any profile.")
+        val active = root.optString("activeProfile").takeIf { id -> list.any { it.id == id } }
+        Prefs.replaceProfiles(c, list, active)
+        settingsById.forEach { (id, settings) -> Prefs.saveFor(c, id, settings) }
+        return ImportResult(true, "Imported ${list.size} profile(s). Reopen the wallpaper to apply them everywhere.")
+    }
+
+    /** Reads one settings object, keeping [current] for missing or invalid values. */
+    private fun settingsFrom(o: JSONObject, current: Settings): Settings {
         fun <T : Enum<T>> enumOf(name: String?, values: Array<T>, fallback: T): T =
             name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
         fun text(key: String): String? =
@@ -75,7 +116,7 @@ object ConfigIO {
         fun style(key: String, fallback: MapStyle): MapStyle =
             enumOf(text(key), MapStyle.entries.toTypedArray(), fallback)
 
-        val next = current.copy(
+        return current.copy(
             earth = o.optBoolean("earth", current.earth),
             style = style("style", current.style),
             styleSelection = enumOf(text("styleSelection"), StyleSelection.entries.toTypedArray(), current.styleSelection),
@@ -109,8 +150,6 @@ object ConfigIO {
             openWeatherKey = o.optString("openWeatherKey", current.openWeatherKey),
             googleWeatherKey = o.optString("googleWeatherKey", current.googleWeatherKey),
         )
-        Prefs.save(c, next)
-        return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")
     }
 
     /** True when the file looks like one of our exports (used only for nicer error messages). */

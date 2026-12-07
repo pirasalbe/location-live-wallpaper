@@ -2,6 +2,8 @@ package com.pirasalbe.locationlivewallpaper.ui
 
 import android.Manifest
 import android.app.WallpaperManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -40,6 +42,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -125,6 +128,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var grantLocation: MaterialButton
     private var previewNormalHeight = 0
     private var previewExpanded = false
+    /** In-memory copy of the active profile's photo, so the preview shows it before import. */
+    private var previewBackdrop: Bitmap? = null
+    private var previewOwnsStoredPhoto = false
 
     private lateinit var modeGroup: MaterialButtonToggleGroup
     private lateinit var bMap: MaterialButton
@@ -144,10 +150,12 @@ class SettingsActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var saveRunnable: Runnable? = null
     private var suppressAutoSave = false
+    private var loadedStamp = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
+        loadedStamp = Prefs.stamp(this)
         val s = Prefs.load(this)
         earth = s.earth; style = s.style; styleSelection = s.styleSelection
         lightStyle = s.lightStyle; darkStyle = s.darkStyle; mapTheme = s.mapTheme; zoom = s.zoom
@@ -164,6 +172,13 @@ class SettingsActivity : AppCompatActivity() {
         weatherRefreshMin = s.weatherRefreshMin
         openWeatherKey = s.openWeatherKey
         googleWeatherKey = s.googleWeatherKey
+
+        // The gear button opens the same screen in "shared settings" mode: no preview and only
+        // the tabs whose settings are global (API keys, location, backup, Tasker, debug, info).
+        if (intent.getBooleanExtra(EXTRA_SHARED, false)) {
+            buildSharedUi()
+            return
+        }
 
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -211,6 +226,7 @@ class SettingsActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         rootLayout.addView(previewLabel, LinearLayout.LayoutParams(-1, -2))
+        rootLayout.addView(profileHeader(), LinearLayout.LayoutParams(-1, -2))
 
         bodyFrame = FrameLayout(this)
         val bodyColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -220,24 +236,12 @@ class SettingsActivity : AppCompatActivity() {
             addTab(newTab().setText("Configure"))
             addTab(newTab().setText("Photo"))
             addTab(newTab().setText("Overlay"))
-            addTab(newTab().setText("Map & Location"))
-            addTab(newTab().setText("Advanced"))
         }
         val tabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         tabRow.addView(tabs, LinearLayout.LayoutParams(0, -2, 1f))
-        infoButton = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_info)
-            contentDescription = "About this app"
-            setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
-            val tv = android.util.TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-            setBackgroundResource(tv.resourceId)
-            setOnClickListener { if (infoVisible) hideInfo() else showInfo() }
-        }
-        tabRow.addView(infoButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         bodyColumn.addView(tabRow, LinearLayout.LayoutParams(-1, -2))
 
         val contentFrame = FrameLayout(this)
@@ -246,9 +250,6 @@ class SettingsActivity : AppCompatActivity() {
             buildConfigurationPage(),
             buildPhotoPage(),
             buildOverlayPage(),
-            buildMapSettingsPage(),
-            buildAdvancedPage(),
-            buildInfoPage(),
         )
         pages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         pages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
@@ -291,31 +292,23 @@ class SettingsActivity : AppCompatActivity() {
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                infoVisible = false
                 pages.forEachIndexed { index, page ->
                     page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
                 }
-                setWallpaperFab.visibility = if (tab.position != 4) View.VISIBLE else View.GONE
                 updatePreviewThemeFab()
             }
 
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-            // Tapping the already-selected tab fires only this callback; it should also close Info.
-            override fun onTabReselected(tab: TabLayout.Tab) {
-                if (infoVisible) hideInfo()
-            }
+            override fun onTabReselected(tab: TabLayout.Tab) = Unit
         })
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                when {
-                    previewExpanded -> setPreviewExpanded(false)
-                    infoVisible -> hideInfo()
-                    else -> {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
+                if (previewExpanded) {
+                    setPreviewExpanded(false)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
                 }
             }
         })
@@ -328,6 +321,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         cloudsSwitch.setOnCheckedChangeListener { _, checked -> clouds = checked; schedulePreview() }
 
+        loadProfilePhoto()
         syncSections(); syncStyleMode(); syncBackground()
         schedulePreview()
         updatePreviewLabel()
@@ -336,6 +330,17 @@ class SettingsActivity : AppCompatActivity() {
 
         if (savedInstanceState?.getBoolean(KEY_PREVIEW_EXPANDED) == true) {
             previewFrame.post { setPreviewExpanded(true) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A configuration import in the shared settings screen changed the stored profile.
+        // Reload instead of later overwriting it with this screen's stale in-memory values.
+        if (intent.getBooleanExtra(EXTRA_SHARED, false)) return
+        if (Prefs.stamp(this) != loadedStamp) {
+            suppressAutoSave = true
+            recreate()
         }
     }
 
@@ -431,8 +436,7 @@ class SettingsActivity : AppCompatActivity() {
             setCardBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorErrorContainer, 0))
             setOnClickListener {
                 persistSettings()
-                tabs.selectTab(tabs.getTabAt(3))
-                scrollToFirstMissingKey()
+                startActivity(Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra(EXTRA_SHARED, true))
             }
         }
         keyWarningText = TextView(this).apply {
@@ -527,6 +531,9 @@ class SettingsActivity : AppCompatActivity() {
             text = "Remove photo"
             setOnClickListener {
                 Background.clear(this@SettingsActivity)
+                previewBackdrop = null
+                previewOwnsStoredPhoto = false
+                Prefs.setProfilePhoto(this@SettingsActivity, Prefs.activeProfileId(this@SettingsActivity), null)
                 WallpaperBus.colorsChanged?.invoke()
                 syncBackground(); schedulePreview(); refreshWallpaper()
             }
@@ -562,6 +569,12 @@ class SettingsActivity : AppCompatActivity() {
             OverlayDetails.ALWAYS -> dAlways.id
             OverlayDetails.NEVER -> dNever.id
         })
+        // Options that only matter while the details box can be shown.
+        val detailsOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun syncDetailsOptions() {
+            detailsOptions.visibility = if (overlayDetails == OverlayDetails.NEVER) View.GONE else View.VISIBLE
+        }
+
         detailsGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
             overlayDetails = when (checkedId) {
@@ -569,12 +582,14 @@ class SettingsActivity : AppCompatActivity() {
                 dNever.id -> OverlayDetails.NEVER
                 else -> OverlayDetails.AUTO
             }
+            syncDetailsOptions()
             schedulePreview()
         }
         content.addView(detailsGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         content.addView(body("Auto hides the box on small screens. A missing API key is always shown."))
 
-        content.addView(label("Style"))
+        content.addView(detailsOptions)
+        detailsOptions.addView(label("Style"))
         val styleGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
@@ -588,38 +603,47 @@ class SettingsActivity : AppCompatActivity() {
             overlayStyle = if (checkedId == sSolid.id) OverlayStyle.SOLID else OverlayStyle.MATERIAL
             schedulePreview()
         }
-        content.addView(styleGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        detailsOptions.addView(styleGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
-        content.addView(label("Position"))
-        content.addView(
+        detailsOptions.addView(label("Position"))
+        detailsOptions.addView(
             dropdownField(this, "Position", OverlayPosition.entries, { it.label }, overlayPosition) {
                 overlayPosition = it ?: overlayPosition; schedulePreview()
             },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
         )
 
-        content.addView(label("Lines"))
-        content.addView(switchRow("Place name", overlayShowName) { overlayShowName = it; schedulePreview() })
-        content.addView(switchRow("Coordinates", overlayShowCoords) { overlayShowCoords = it; schedulePreview() })
-        content.addView(switchRow("Updated time", overlayShowUpdated) { overlayShowUpdated = it; schedulePreview() })
-        content.addView(switchRow("Map style", overlayShowStyle) { overlayShowStyle = it; schedulePreview() })
-        content.addView(body("Updated time and map style share one line; each can be turned off on its own."))
+        detailsOptions.addView(label("Lines"))
+        detailsOptions.addView(switchRow("Place name", overlayShowName) { overlayShowName = it; schedulePreview() })
+        detailsOptions.addView(switchRow("Coordinates", overlayShowCoords) { overlayShowCoords = it; schedulePreview() })
+        detailsOptions.addView(switchRow("Updated time", overlayShowUpdated) { overlayShowUpdated = it; schedulePreview() })
+        detailsOptions.addView(switchRow("Map style", overlayShowStyle) { overlayShowStyle = it; schedulePreview() })
+        detailsOptions.addView(body("Updated time and map style share one line; each can be turned off on its own."))
 
-        content.addView(label("Fine position (details box)"))
-        content.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, overlayOffsetX.toFloat(), "dp",
+        detailsOptions.addView(label("Fine position (details box)"))
+        detailsOptions.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, overlayOffsetX.toFloat(), "dp",
             format = { it.roundToInt().toString() }) { overlayOffsetX = it?.roundToInt() ?: 0; schedulePreview() })
-        content.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, overlayOffsetY.toFloat(), "dp",
+        detailsOptions.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, overlayOffsetY.toFloat(), "dp",
             format = { it.roundToInt().toString() }) { overlayOffsetY = it?.roundToInt() ?: 0; schedulePreview() })
 
         content.addView(title("Weather"))
         content.addView(body("A second overlay with the current weather icon and temperature, placed independently from the details box."))
-        content.addView(switchRow("Show weather", weatherEnabled) { weatherEnabled = it; schedulePreview() })
-        content.addView(label("Provider"))
-        content.addView(dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider) {
+        val weatherOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun syncWeatherOptions() {
+            weatherOptions.visibility = if (weatherEnabled) View.VISIBLE else View.GONE
+        }
+        content.addView(switchRow("Show weather", weatherEnabled) {
+            weatherEnabled = it
+            syncWeatherOptions()
+            schedulePreview()
+        })
+        content.addView(weatherOptions)
+        weatherOptions.addView(label("Provider"))
+        weatherOptions.addView(dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider) {
             weatherProvider = it ?: weatherProvider; schedulePreview()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        content.addView(body("Open-Meteo is free and needs no key. OpenWeatherMap needs an API key in Map & Location."))
-        content.addView(label("Temperature unit"))
+        weatherOptions.addView(body("Open-Meteo is free and needs no key. OpenWeatherMap needs an API key in Map & Location."))
+        weatherOptions.addView(label("Temperature unit"))
         val unitGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
@@ -633,7 +657,7 @@ class SettingsActivity : AppCompatActivity() {
             weatherUnit = if (checkedId == unitF.id) TempUnit.FAHRENHEIT else TempUnit.CELSIUS
             schedulePreview()
         }
-        content.addView(unitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        weatherOptions.addView(unitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         val weatherRefreshRow = SliderRow(this, "Weather refresh interval", Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(), Prefs.REFRESH_STEP.toFloat(),
             (if (weatherRefreshMin > 0) weatherRefreshMin else refreshMin).toFloat(), "min",
@@ -646,18 +670,20 @@ class SettingsActivity : AppCompatActivity() {
             weatherRefreshRow.visibility = if (follow) View.GONE else View.VISIBLE
             schedulePreview()
         }
-        content.addView(followWeather, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(weatherRefreshRow)
-        content.addView(body("When following, weather updates together with the wallpaper refresh interval. Turn the switch off to set a separate rate."))
-        content.addView(label("Position"))
-        content.addView(dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
+        weatherOptions.addView(followWeather, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        weatherOptions.addView(weatherRefreshRow)
+        weatherOptions.addView(body("When following, weather updates together with the wallpaper refresh interval. Turn the switch off to set a separate rate."))
+        weatherOptions.addView(label("Position"))
+        weatherOptions.addView(dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
             weatherPosition = it ?: weatherPosition; schedulePreview()
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        content.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, weatherOffsetX.toFloat(), "dp",
+        weatherOptions.addView(SliderRow(this, "Horizontal offset", -100f, 100f, 5f, weatherOffsetX.toFloat(), "dp",
             format = { it.roundToInt().toString() }) { weatherOffsetX = it?.roundToInt() ?: 0; schedulePreview() })
-        content.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, weatherOffsetY.toFloat(), "dp",
+        weatherOptions.addView(SliderRow(this, "Vertical offset", -100f, 100f, 5f, weatherOffsetY.toFloat(), "dp",
             format = { it.roundToInt().toString() }) { weatherOffsetY = it?.roundToInt() ?: 0; schedulePreview() })
 
+        syncDetailsOptions()
+        syncWeatherOptions()
         return pageScroll(content)
     }
 
@@ -721,7 +747,7 @@ class SettingsActivity : AppCompatActivity() {
         content.addView(importButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         content.addView(title("Tasker"))
-        content.addView(body("Tasker can change the wallpaper with the Location Live Wallpaper plug-in action. In Tasker, add Plugin → Location Live Wallpaper. Any field left on Unchanged keeps its current value. API keys stay in the app."))
+        content.addView(body("Tasker can switch the wallpaper to any saved profile with the Location Live Wallpaper plug-in action. In Tasker, add Plugin → Location Live Wallpaper, then pick a profile (and optionally force a location refresh). A second action, Refresh location, only updates the position. API keys stay in the app."))
 
         content.addView(title("Manual intent"))
         content.addView(body("Advanced automation can send:"))
@@ -781,8 +807,6 @@ class SettingsActivity : AppCompatActivity() {
         infoVisible = true
         pages.forEach { it.visibility = View.GONE }
         pages[INFO_PAGE].visibility = View.VISIBLE
-        setWallpaperFab.visibility = View.GONE
-        previewThemeFab.visibility = View.GONE
     }
 
     private fun hideInfo() {
@@ -791,11 +815,200 @@ class SettingsActivity : AppCompatActivity() {
         pages[INFO_PAGE].visibility = View.GONE
         val position = tabs.selectedTabPosition.coerceIn(0, INFO_PAGE - 1)
         pages[position].visibility = View.VISIBLE
-        setWallpaperFab.visibility = if (position != 4) View.VISIBLE else View.GONE
         updatePreviewThemeFab()
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** Preview-less layout for global settings: Settings + Advanced tabs plus the info page. */
+    private fun buildSharedUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), 0)
+        }
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        tabs = TabLayout(this).apply {
+            tabMode = TabLayout.MODE_FIXED
+            tabGravity = TabLayout.GRAVITY_FILL
+            addTab(newTab().setText("Settings"))
+            addTab(newTab().setText("Advanced"))
+        }
+        tabRow.addView(tabs, LinearLayout.LayoutParams(0, -2, 1f))
+        infoButton = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_info)
+            contentDescription = "About this app"
+            setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
+            val tv = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            setBackgroundResource(tv.resourceId)
+            setOnClickListener { if (infoVisible) hideInfo() else showInfo() }
+        }
+        tabRow.addView(infoButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(tabRow, LinearLayout.LayoutParams(-1, -2))
+
+        val contentFrame = FrameLayout(this)
+        pages = listOf(buildMapSettingsPage(), buildAdvancedPage(), buildInfoPage())
+        pages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        pages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
+        root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+
+        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab) {
+                infoVisible = false
+                pages.forEachIndexed { index, page ->
+                    page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
+                }
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                if (infoVisible) hideInfo()
+            }
+        })
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (infoVisible) {
+                    hideInfo()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+        applyEdgeToEdge(root, dp(20), dp(16), dp(20))
+    }
+
+    /** Profile picker and its actions; selecting a profile activates it. */
+    private fun profileHeader(): LinearLayout {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(4))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val profiles = Prefs.profiles(this)
+        val active = Prefs.activeProfile(this)
+        row.addView(
+            dropdownField(this, "Profile", profiles, { it.name }, active) { picked ->
+                if (picked != null && picked.id != Prefs.activeProfileId(this)) {
+                    persistSettings()
+                    activateAndReload(picked.id)
+                }
+            },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
+        val gear = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            contentDescription = "Shared settings"
+            setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
+            val tv = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            setBackgroundResource(tv.resourceId)
+            setOnClickListener {
+                persistSettings()
+                startActivity(Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra(EXTRA_SHARED, true))
+            }
+        }
+        row.addView(gear, LinearLayout.LayoutParams(dp(48), dp(48)))
+        wrap.addView(row)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun action(text: String, onClick: () -> Unit) = MaterialButton(
+            this, null, android.R.attr.borderlessButtonStyle,
+        ).apply {
+            this.text = text
+            textSize = 12f
+            minWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { onClick() }
+        }
+        actions.addView(action("New") {
+            promptProfileName("New profile", "") { name ->
+                val created = Prefs.createProfile(this, name)
+                activateAndReload(created.id)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(action("Rename") {
+            promptProfileName("Rename profile", active.name) { name ->
+                Prefs.renameProfile(this, active.id, name)
+                recreate()
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(action("Duplicate") {
+            Prefs.duplicateProfile(this, active.id)?.let { activateAndReload(it.id) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(action("Delete") {
+            if (Prefs.profiles(this).size <= 1) {
+                Toast.makeText(this, "The last profile cannot be deleted", Toast.LENGTH_SHORT).show()
+                return@action
+            }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Delete “${active.name}”?")
+                .setMessage("Its settings will be removed. Other profiles are not affected.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ ->
+                    if (Prefs.deleteProfile(this, active.id)) {
+                        activateAndReload(Prefs.activeProfileId(this))
+                    }
+                }
+                .show()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        wrap.addView(actions)
+        return wrap
+    }
+
+    private fun promptProfileName(titleText: String, initial: String, onOk: (String) -> Unit) {
+        val box = TextInputLayout(this).apply {
+            hint = "Profile name"
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        }
+        val input = TextInputEditText(this).apply {
+            setText(initial)
+            setSelection(initial.length)
+        }
+        box.addView(input)
+        val container = FrameLayout(this).apply {
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(box)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(titleText)
+            .setView(container)
+            .setPositiveButton("OK") { _, _ -> onOk(input.text?.toString()?.trim().orEmpty()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun activateAndReload(id: String) {
+        Thread {
+            Profiles.activate(this, id)
+            runOnUiThread { recreate() }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Loads the active profile's photo for the preview and remembers whether it owns the stored file. */
+    private fun loadProfilePhoto() {
+        val profile = Prefs.activeProfile(this)
+        previewOwnsStoredPhoto = profile.photoUri == null && profile.photoOwned
+        previewBackdrop = profile.photoUri?.let { decodePreview(Uri.parse(it)) }
+    }
+
+    /** Small in-memory copy of a profile photo, used only to render the preview. */
+    private fun decodePreview(uri: Uri): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 800 && bounds.outHeight / (sample * 2) >= 400) sample *= 2
+        contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.onFailure { AppLog.w("Settings", "Could not decode the profile photo for the preview", it) }.getOrNull()
 
     private fun pageContent() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -1038,7 +1251,13 @@ class SettingsActivity : AppCompatActivity() {
         scheduleAutoSave()
         Weather.maybeRefresh(this, Loc.stored(this) ?: Loc.sample())
         val fullscreen = previewExpanded
-        preview.schedule(fullscreen) {
+        val backdrop = previewBackdrop
+        val ignoreStored = backdrop == null && !previewOwnsStoredPhoto
+        preview.schedule(
+            fullscreen,
+            backdropProvider = { backdrop },
+            ignoreStoredPhoto = { ignoreStored },
+        ) {
             currentSettings().let { s ->
                 // Apply the preview-only light/dark override without persisting it.
                 if (s.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null)
@@ -1152,6 +1371,9 @@ class SettingsActivity : AppCompatActivity() {
                 ).show()
                 syncBackground()
                 if (ok) {
+                    previewBackdrop = decodePreview(uri)
+                    previewOwnsStoredPhoto = true
+                    Prefs.setProfilePhoto(applicationContext, Prefs.activeProfileId(applicationContext), uri.toString())
                     Prefs.setTaskerPhoto(applicationContext, null)
                     WallpaperBus.colorsChanged?.invoke()
                     refreshWallpaper()
@@ -1259,7 +1481,9 @@ class SettingsActivity : AppCompatActivity() {
     private companion object {
         const val KEY_PREVIEW_EXPANDED = "previewExpanded"
 
-        /** The info page is not a tab; it is opened from the info icon. */
-        const val INFO_PAGE = 5
+        /** The info page is not a tab; it is opened from the info icon (shared mode). */
+        const val INFO_PAGE = 2
+
+        const val EXTRA_SHARED = "sharedSettings"
     }
 }

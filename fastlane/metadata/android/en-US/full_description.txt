@@ -5,13 +5,14 @@ Main features:
 - Earth mode with adjustable zoom, tilt, rotation and clouds.
 - Optional background photo: pick any image and the map is blended over it (multiply for light styles, screen for dark styles). Satellite imagery stays opaque.
 - Manual style or automatic light/dark style following the system theme.
+- Profiles: save named configurations with their own map, overlays, weather, refresh interval and background photo, then switch between them.
 - Location details overlay with configurable visibility, style, position, manual offsets and lines (place name, coordinates, updated time, map style).
 - Weather overlay with a condition icon and current temperature. Providers: Open-Meteo (free), OpenWeatherMap and Google Weather (API keys). Independent position, manual offsets and temperature unit. Weather refresh follows the wallpaper interval or can use its own rate.
 - Adjustable overlay theme, photo dimming and refresh interval.
-- Tasker/Locale plug-in with two actions: change settings (tabbed configuration with a live preview) and refresh the location. A manual broadcast intent is also available for automation.
+- Tasker/Locale plug-in with two actions: apply a saved profile (with an optional forced location refresh) and refresh the location. The plug-in screen has a live preview. A manual broadcast intent is also available for automation.
 - Debug logging with log export, to help diagnose problems.
 - No Google Play Services, no ads and no trackers. Location uses the Android platform location service.
 
-API keys: CARTO, MapTiler and the weather providers can use an API key, entered in the app. Keys stay on the device and are never sent anywhere except to the provider they belong to. Configuration can be exported and imported as JSON (the background photo is not included).
+API keys: CARTO, MapTiler and the weather providers can use an API key, entered in the app. Keys stay on the device and are never sent anywhere except to the provider they belong to. Profiles and settings can be exported and imported as JSON (background photos are not included).
 
 The source code is available at https://github.com/pirasalbe/location-live-wallpaper (GPL-3.0-or-later).

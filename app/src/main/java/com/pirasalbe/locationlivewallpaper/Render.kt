@@ -36,11 +36,14 @@ object Render {
     }
 
     /** Full-bleed wallpaper. Pixel dimensions are used as-is, so tiles stay sharp on high-density screens. */
-    fun drawWallpaper(c: Context, s: Settings, f: Fix, w: Int, h: Int): Bitmap {
+    fun drawWallpaper(
+        c: Context, s: Settings, f: Fix, w: Int, h: Int,
+        backdrop: Bitmap? = null, ignoreStoredPhoto: Boolean = false,
+    ): Bitmap {
         val u = c.resources.displayMetrics.density
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        paintScene(c, cv, w, h, s, f, sizeClass((w / u).toInt(), (h / u).toInt()), u)
+        paintScene(c, cv, w, h, s, f, sizeClass((w / u).toInt(), (h / u).toInt()), u, backdrop, ignoreStoredPhoto)
         return bmp
     }
 

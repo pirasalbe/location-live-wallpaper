@@ -57,7 +57,10 @@ class WallpaperPreview(private val imageView: ImageView) {
             val bitmap = runCatching {
                 if (useWallpaperSize) {
                     // Slightly larger than the view: the ImageView crops the extra edge pixels.
-                    Render.drawWallpaper(context, settings, fix, pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN)
+                    Render.drawWallpaper(
+                        context, settings, fix, pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN,
+                        backdrop, ignoreStoredPhoto,
+                    )
                 } else {
                     Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48), backdrop, ignoreStoredPhoto)
                 }
