@@ -36,6 +36,7 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   - Independent position, manual X/Y offsets and °C/°F.
   - Refreshes with the wallpaper interval by default, with an optional separate rate.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
+  Battery Saver limits refreshes to at most once every 4 hours.
 - **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.
 - **Export / import configuration** as JSON, including API keys.
 - **Material You color refresh**: changing or removing the background photo tells the system to
@@ -73,7 +74,8 @@ for the wallpaper opens this app's settings screen.
 
 ## Export / import
 
-**Advanced → Export configuration** writes a JSON file with every profile and the global API keys:
+**Advanced → Export configuration** writes a JSON file with every profile and the global API keys,
+ named `location-live-wallpaper-config-{yyyy-MM-dd-HHmmss}.json`:
 
 ```json
 {

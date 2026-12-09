@@ -61,7 +61,7 @@ object Weather {
         val cached = cached(c)
         // By default the weather follows the wallpaper refresh interval; a non-zero
         // weatherRefreshMin gives it its own, independently configurable rate.
-        val maxAgeMs = (if (s.weatherRefreshMin > 0) s.weatherRefreshMin else s.refreshMin) * 60_000L
+        val maxAgeMs = (if (s.weatherRefreshMin > 0) s.weatherRefreshMin else Prefs.effectiveRefreshMin(c)) * 60_000L
         val fresh = cached != null &&
             System.currentTimeMillis() - cached.time < maxAgeMs &&
             abs(cached.lat - fix.lat) < MAX_DISTANCE_DEG && abs(cached.lon - fix.lon) < MAX_DISTANCE_DEG

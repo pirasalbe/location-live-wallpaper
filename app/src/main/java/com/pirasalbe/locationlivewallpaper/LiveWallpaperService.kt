@@ -76,9 +76,26 @@ class LiveWallpaperService : WallpaperService() {
         private val periodic = object : Runnable {
             override fun run() {
                 if (!visible) return
-                render(fresh = true)
-                handler.postDelayed(this, Prefs.load(applicationContext).refreshMin * 60_000L)
+                // Wall-clock due check, not "interval since last tick": the interval may have
+                // changed (settings, Battery Saver) since this tick was armed.
+                if (System.currentTimeMillis() >= Prefs.nextRefreshAt(applicationContext)) render(fresh = true)
+                scheduleNext()
             }
+        }
+
+        /**
+         * Arms the next tick at the wall-clock due time. The countdown is derived from the last
+         * refresh time, so screen off/on never restarts it and sleep time counts.
+         */
+        private fun scheduleNext() {
+            handler.removeCallbacks(periodic)
+            if (!visible || destroyed) return
+            val interval = Prefs.effectiveRefreshMin(applicationContext) * 60_000L
+            val due = Prefs.nextRefreshAt(applicationContext)
+            val remaining = if (due <= 0) 0L else due - System.currentTimeMillis()
+            val delay = remaining.coerceIn(1_000L, interval)
+            AppLog.d("Wallpaper", "Next refresh in ${delay / 1000}s (interval ${interval / 60_000} min)")
+            handler.postDelayed(periodic, delay)
         }
 
         /** Dark-mode / locale changes don't necessarily resize the surface, so listen for them. */
@@ -127,20 +144,16 @@ class LiveWallpaperService : WallpaperService() {
             this.visible = visible
             handler.removeCallbacks(periodic)
             if (visible) {
+                val due = Prefs.nextRefreshAt(applicationContext) <= System.currentTimeMillis()
                 // Reuse the current frame when nothing meaningful changed; screen-on happens a lot.
                 val needsRender = frame == null || configDirty ||
                     Prefs.stamp(applicationContext) != lastRenderedStamp ||
-                    Loc.stored(applicationContext) == null || fixIsStale()
-                if (needsRender) render(fresh = Loc.stored(applicationContext) == null || fixIsStale())
+                    Loc.stored(applicationContext) == null || due
+                if (needsRender) render(fresh = Loc.stored(applicationContext) == null || due)
                 else draw()
                 configDirty = false
-                handler.postDelayed(periodic, Prefs.load(applicationContext).refreshMin * 60_000L)
+                scheduleNext()
             }
-        }
-
-        private fun fixIsStale(): Boolean {
-            val t = Prefs.sp(applicationContext).getLong("t", 0)
-            return System.currentTimeMillis() - t > 2 * 60_000L
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
@@ -160,10 +173,15 @@ class LiveWallpaperService : WallpaperService() {
             val w = width
             val h = height
             val app = applicationContext
+            // A fresh render is the refresh itself: anchor the cadence to wall-clock time.
+            if (fresh) Prefs.setLastRefreshAt(app, System.currentTimeMillis())
             // Read the stamp before the settings: a save in between simply causes one extra redraw.
             val stamp = Prefs.stamp(app)
             val settings = Prefs.load(app)
             lastRenderedStamp = stamp
+            // The interval may have changed with these settings (profile switch, slider,
+            // Battery Saver): re-arm the next tick from the unchanged anchor.
+            scheduleNext()
             worker.execute {
                 if (destroyed || my != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()

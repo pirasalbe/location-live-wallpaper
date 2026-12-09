@@ -38,7 +38,9 @@ object Profiles {
             Background.clear(c)
         }
         WallpaperBus.colorsChanged?.invoke()
-        WallpaperBus.request()
+        // A profile switch only changes how the wallpaper looks: redraw with the current fix
+        // instead of forcing a location refresh, and keep the refresh anchor untouched.
+        WallpaperBus.redraw?.invoke()
         return true
     }
 }

@@ -12,6 +12,12 @@ object ConfigIO {
     const val APP_ID = "location-live-wallpaper"
     const val FORMAT = 2
 
+    /** Backup file name: location-live-wallpaper-config-2026-12-08-143000.json */
+    fun exportFileName(): String =
+        "location-live-wallpaper-config-" +
+            java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss", java.util.Locale.US).format(java.util.Date()) +
+            ".json"
+
     data class ImportResult(val ok: Boolean, val message: String)
 
     /** Profile-specific settings only: everything that can differ between profiles. */

@@ -25,10 +25,12 @@ fun Activity.applyEdgeToEdge(
     extraRight: Int = 0,
     extraBottom: Int = 0,
     bottomBar: View? = null,
+    onIme: ((Boolean) -> Unit)? = null,
     useInsets: () -> Boolean = { true },
 ) {
     WindowCompat.setDecorFitsSystemWindows(window, false)
     ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+        onIme?.invoke(insets.isVisible(WindowInsetsCompat.Type.ime()))
         if (!useInsets()) {
             v.setPadding(0, 0, 0, 0)
         } else {

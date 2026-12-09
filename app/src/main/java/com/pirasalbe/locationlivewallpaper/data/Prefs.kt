@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.PowerManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -176,8 +177,33 @@ object Prefs {
     const val REFRESH_MIN = 15
     const val REFRESH_MAX = 360
     const val REFRESH_STEP = 15
+    /** Battery Saver never refreshes more often than this (4 hours). */
+    const val BATTERY_SAVER_REFRESH_MIN = 240
     const val BG_DIM_MAX = 80
     fun sp(c: Context) = c.getSharedPreferences("p", 0)
+
+    /**
+     * Refresh interval actually used: Battery Saver caps it at once every 4 hours, while a
+     * profile that already refreshes less often keeps its own longer interval.
+     */
+    fun effectiveRefreshMin(c: Context): Int {
+        val configured = load(c).refreshMin
+        val saver = (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        return if (saver) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
+    }
+
+    /** Wall-clock time of the last refresh attempt; the cadence is anchored to it. */
+    fun lastRefreshAt(c: Context): Long = sp(c).getLong("lastRefreshAt", 0L)
+
+    fun setLastRefreshAt(c: Context, time: Long) {
+        sp(c).edit().putLong("lastRefreshAt", time).apply()
+    }
+
+    /** Epoch millis of the next due refresh (0 = never refreshed). */
+    fun nextRefreshAt(c: Context): Long {
+        val last = lastRefreshAt(c)
+        return if (last <= 0) 0 else last + effectiveRefreshMin(c) * 60_000L
+    }
 
     fun isSystemDark(c: Context): Boolean =
         (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

@@ -161,6 +161,8 @@ class SettingsActivity : AppCompatActivity() {
     private var loadedStamp = 0L
     /** Profile that was active when the photo picker was opened; the callback may arrive later. */
     private var photoTargetProfileId: String? = null
+    /** Last keyboard visibility reported by the inset listener, used to log transitions only. */
+    private var imeVisible = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         DynamicColors.applyToActivityIfAvailable(this)
@@ -335,7 +337,32 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(screenLayout)
 
         // Edge-to-edge: targetSdk 35 enforces it on Android 15 anyway, so handle insets ourselves.
-        applyEdgeToEdge(screenLayout, bottomBar = bottomNav) { !previewExpanded }
+        applyEdgeToEdge(
+            screenLayout,
+            bottomBar = bottomNav,
+            onIme = { visible ->
+                if (visible != imeVisible) {
+                    imeVisible = visible
+                    // While typing, the preview only crowds the form (and a cramped editor can
+                    // make the keyboard switch to its black "extract" layout): give it the space.
+                    if (!previewExpanded) {
+                        previewFrame.visibility = if (visible) View.GONE else View.VISIBLE
+                        previewLabel.visibility = if (visible) View.GONE else View.VISIBLE
+                    }
+                    // Keep the sizes in the log so layout problems can be diagnosed from an
+                    // exported log without a device.
+                    rootLayout.post {
+                        AppLog.d(
+                            "Settings",
+                            "IME visible=$visible: screen=${screenLayout.width}x${screenLayout.height} " +
+                                "content=${rootLayout.width}x${rootLayout.height} " +
+                                "preview=${previewFrame.width}x${previewFrame.height} " +
+                                "body=${bodyFrame.width}x${bodyFrame.height} nav=${bottomNav.height}",
+                        )
+                    }
+                }
+            },
+        ) { !previewExpanded }
         syncSystemBarAppearance()
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -553,7 +580,7 @@ class SettingsActivity : AppCompatActivity() {
             format = { it.roundToInt().toString() }) {
             it?.let { value -> refreshMin = value.roundToInt(); schedulePreview() }
         })
-        content.addView(body("The wallpaper re-renders when it becomes visible and on this interval while visible. Longer intervals use less battery.")
+        content.addView(body("The wallpaper re-renders when it becomes visible and on this interval while visible. On Battery Saver, refreshes are limited to at most once every 4 hours. Longer intervals use less battery.")
             .apply { setPadding(0, dp(4), 0, 0) })
 
         content.addView(body("Changes are saved automatically. Use Set wallpaper to choose this live wallpaper.")
@@ -792,7 +819,7 @@ class SettingsActivity : AppCompatActivity() {
             .apply { setPadding(0, 0, 0, dp(4)) })
         val export = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = "Export configuration"
-            setOnClickListener { createBackup.launch("location-live-wallpaper-config.json") }
+            setOnClickListener { createBackup.launch(ConfigIO.exportFileName()) }
         }
         content.addView(export, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val importButton = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
