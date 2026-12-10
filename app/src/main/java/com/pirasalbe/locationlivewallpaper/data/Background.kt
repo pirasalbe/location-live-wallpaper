@@ -18,8 +18,9 @@ import java.io.File
 import kotlin.math.max
 
 /**
- * The user's backdrop photo. It is copied into app storage (no long-lived SAF permission needed)
- * and drawn behind the map; [Render] then blends the tiles over it so streets stay visible.
+ * The user's backdrop photo. It is copied into app storage and drawn behind the map; [Render]
+ * then blends the tiles over it so streets stay visible. Profiles keep a pointer to the original
+ * document (with a persisted read permission) and re-import it when activated.
  */
 object Background {
     private const val MAX_SIDE = 2048
@@ -171,7 +172,7 @@ object Background {
         composite(cv, bmp, w, h, dimPercent)
     }
 
-    /** Center-crops [bmp] over the canvas and dims it; shared with the Tasker photo preview. */
+    /** Center-crops [bmp] over the canvas and dims it; also used for the in-memory backdrop of previews. */
     fun composite(cv: Canvas, bmp: Bitmap, w: Int, h: Int, dimPercent: Int) {
         val scale = max(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
         val dw = bmp.width * scale

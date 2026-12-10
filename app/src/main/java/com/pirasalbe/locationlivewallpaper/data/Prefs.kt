@@ -473,7 +473,7 @@ object Prefs {
             .apply()
     }
 
-    /** Verbose logging switch (Info tab). Warnings and errors are always recorded. */
+    /** Verbose logging switch (Advanced tab). Warnings and errors are always recorded. */
     fun debug(c: Context): Boolean = sp(c).getBoolean("debug", false)
 
     fun setDebug(c: Context, enabled: Boolean) {

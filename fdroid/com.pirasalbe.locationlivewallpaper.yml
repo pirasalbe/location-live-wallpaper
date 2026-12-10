@@ -1,0 +1,68 @@
+# Draft for the fdroiddata repository:
+#   metadata/com.pirasalbe.locationlivewallpaper.yml
+# Submit it as a merge request to https://gitlab.com/fdroid/fdroiddata once the
+# screenshots are in fastlane/metadata/android/en-US/images/phoneScreenshots/.
+AntiFeatures:
+  - NonFreeNet
+Categories:
+  - Theming
+License: GPL-3.0-or-later
+AuthorName: pirasalbe
+AuthorWebSite: https://github.com/pirasalbe
+WebSite: https://github.com/pirasalbe/location-live-wallpaper
+SourceCode: https://github.com/pirasalbe/location-live-wallpaper
+IssueTracker: https://github.com/pirasalbe/location-live-wallpaper/issues
+Changelog: https://github.com/pirasalbe/location-live-wallpaper/releases
+
+AutoName: Location Live Wallpaper
+Description: |
+  Shows your current position on a live map wallpaper, or on a 3D Earth globe.
+
+  Main features:
+  * Map mode with several styles: Voyager, Light, Dark, Dusk and Sand duotones, Terrain,
+    Satellite, and MapTiler Streets, Outdoor and Watercolor.
+  * Earth mode with adjustable zoom, tilt, rotation and clouds.
+  * Optional background photo: pick any image and the map is blended over it (multiply for
+    light styles, screen for dark styles). Satellite imagery stays opaque.
+  * Manual style or automatic light/dark style following the system theme.
+  * Profiles: save named configurations with their own map, overlays, weather, refresh
+    interval and background photo, then switch between them.
+  * Location details overlay with configurable visibility, style, position, manual offsets
+    and lines (place name, coordinates, updated time, map style).
+  * Weather overlay with a condition icon and current temperature. Providers: Open-Meteo
+    (free), OpenWeatherMap and Google Weather (API keys). Independent position, manual
+    offsets and temperature unit. Weather refresh follows the wallpaper interval or can use
+    its own rate.
+  * Adjustable overlay theme, photo dimming and refresh interval.
+  * Tasker/Locale plug-in with two actions: apply a saved profile (with an optional forced
+    location refresh) and refresh the location. The plug-in screen has a live preview. A
+    manual broadcast intent is also available for automation.
+  * Debug logging with log export, to help diagnose problems.
+  * No Google Play Services, no ads and no trackers. Location uses the Android platform
+    location service.
+
+  API keys: CARTO, MapTiler and the weather providers can use an API key, entered in the
+  app. Keys stay on the device and are never sent anywhere except to the provider they
+  belong to. Profiles and settings can be exported and imported as JSON (background photos
+  are not included).
+
+  The map and weather services are third-party network services; some styles need a
+  commercial API key (hence the NonFreeNet anti-feature).
+
+RepoType: git
+Repo: https://github.com/pirasalbe/location-live-wallpaper.git
+
+Builds:
+  - versionName: 1.0.15
+    versionCode: 10000015
+    # v1.0.15
+    commit: f5ec96ed029e18a1d2b86991dcb01860b8d5b759838266ac2807e498488d1502
+    gradle:
+      - assembleRelease
+    gradleprops:
+      - buildNumber=15
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.15
+CurrentVersionCode: 10000015

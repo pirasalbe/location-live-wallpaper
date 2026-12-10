@@ -57,8 +57,8 @@ fun <T> dropdownField(
 /**
  * Slider with an optional numeric field and an optional on/off switch.
  *
- * - [optional] adds a switch; when it is off, [value] returns null ("leave unchanged", used by the
- *   Tasker plug-in) and [onChanged] receives null.
+ * - [optional] adds a switch; when it is off, [value] returns null ("leave unchanged") and
+ *   [onChanged] receives null.
  * - [showInput] hides the numeric field for compact forms.
  */
 class SliderRow(
