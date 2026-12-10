@@ -1,0 +1,90 @@
+package com.pirasalbe.locationlivewallpaper.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Locks the storage contract: global settings live once in the root namespace, profile
+ * settings are prefixed, and profiles never share values.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PrefsTest {
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        Prefs.sp(context).edit().clear().commit()
+    }
+
+    /** Keys added since [before], ignoring the global settings stamp every save bumps. */
+    private fun newKeys(before: Set<String>): Set<String> =
+        Prefs.sp(context).all.keys - before - "settingsStamp"
+
+    @Test
+    fun `saving a profile writes only its prefixed keys`() {
+        Prefs.profiles(context) // migrate first, so the profile list is not part of the diff
+        val before = Prefs.sp(context).all.keys
+        Prefs.saveFor(context, "abc", Prefs.load(context).copy(zoom = 2.4f))
+        val added = newKeys(before)
+        assertTrue(added.isNotEmpty())
+        assertTrue("unexpected keys: $added", added.all { it.startsWith("p_abc_") })
+    }
+
+    @Test
+    fun `saving globals writes only global keys`() {
+        Prefs.profiles(context)
+        val before = Prefs.sp(context).all.keys
+        Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "k", refreshWithoutWallpaper = true))
+        assertEquals(
+            setOf("cartoKey", "maptilerKey", "openWeatherKey", "googleWeatherKey", "refreshWithoutWallpaper"),
+            newKeys(before),
+        )
+    }
+
+    @Test
+    fun `profile values never override globals`() {
+        Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "global"))
+        Prefs.saveFor(context, "abc", Prefs.load(context).copy(cartoKey = "profile", zoom = 2.2f))
+        // The key value is read from the root namespace, the rest from the profile.
+        assertEquals("global", Prefs.loadFor(context, "abc").cartoKey)
+        assertEquals(2.2f, Prefs.loadFor(context, "abc").zoom, 0.001f)
+    }
+
+    @Test
+    fun `switching profile bumps the settings stamp`() {
+        val first = Prefs.profiles(context).first().id
+        val before = Prefs.stamp(context)
+        Prefs.setActiveProfile(context, first)
+        assertTrue(Prefs.stamp(context) > before)
+    }
+
+    @Test
+    fun `deleting a profile removes its keys but keeps globals`() {
+        Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "keep"))
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.saveFor(context, second.id, Prefs.loadFor(context, second.id).copy(zoom = 2.5f))
+        assertTrue(Prefs.sp(context).all.keys.any { it.startsWith("p_${second.id}_") })
+        assertTrue(Prefs.deleteProfile(context, second.id))
+        assertFalse(Prefs.sp(context).all.keys.any { it.startsWith("p_${second.id}_") })
+        assertEquals("keep", Prefs.sp(context).getString("cartoKey", null))
+    }
+
+    @Test
+    fun `duplicated profiles do not share settings`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.saveFor(context, first.id, Prefs.loadFor(context, first.id).copy(zoom = 1.8f))
+        val copy = Prefs.duplicateProfile(context, first.id)!!
+        assertEquals(1.8f, Prefs.loadFor(context, copy.id).zoom, 0.001f)
+        Prefs.saveFor(context, copy.id, Prefs.loadFor(context, copy.id).copy(zoom = 2.9f))
+        assertEquals(1.8f, Prefs.loadFor(context, first.id).zoom, 0.001f)
+        assertEquals(2.9f, Prefs.loadFor(context, copy.id).zoom, 0.001f)
+    }
+}

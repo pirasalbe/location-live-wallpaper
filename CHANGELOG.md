@@ -1,0 +1,84 @@
+# Changelog
+
+All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the format is based on
+[Keep a Changelog](https://keepachangelog.com/).
+
+## Unreleased
+
+### Added
+- Unit test foundation (JUnit + Robolectric) covering profile storage isolation and
+  configuration export/import.
+- `CONTRIBUTING.md` and this changelog.
+- F-Droid listing assets: app icon, feature graphic and phone screenshots.
+- Draft fdroiddata metadata in `fdroid/`.
+
+### Fixed
+- Map and weather API keys are no longer written inside each exported profile; they appear once
+  in the root `settings` object.
+
+## 1.0.15
+### Changed
+- Refreshes are anchored to wall-clock time instead of a countdown restarted on every screen
+  on/off; a profile switch keeps the previous anchor and applies the new interval.
+- Refresh interval is capped at 4 hours in Battery Saver.
+
+### Fixed
+- Keyboard layout while typing (the form no longer collapses behind the keyboard).
+
+## 1.0.14
+### Fixed
+- Export settings scoping.
+
+## 1.0.13
+### Fixed
+- Profile mixing, photo pointers and bottom bar insets.
+
+## 1.0.12
+### Added
+- Bottom navigation (Profiles, Settings, Info).
+
+### Fixed
+- Crash logs.
+
+## 1.0.11
+### Changed
+- Profiles, and a simplified Tasker plug-in.
+
+## 1.0.10
+### Added
+- Google Weather provider and Tasker offset controls.
+
+## 1.0.9
+### Changed
+- Tasker plug-in aligned with the settings screen.
+
+## 1.0.8
+### Added
+- Weather overlay, Tasker tabs and a refresh action.
+
+## 1.0.7
+### Changed
+- Shared UI components and reorganized packages.
+
+## 1.0.6
+### Fixed
+- Wallpaper redraw when settings change off-screen.
+
+## 1.0.5
+### Added
+- Overlay customization and F-Droid build setup.
+
+## 1.0.4
+### Added
+- Debug logging with log export and photo import diagnostics.
+
+## 1.0.3
+### Changed
+- Settings reworked into tabs with auto-save and API key warnings.
+
+## 1.0.2
+### Added
+- Tasker plug-in.
+
+### Fixed
+- SHA-256 support in CI.

@@ -33,8 +33,6 @@ object ConfigIO {
         .put("spin", s.spin.toDouble())
         .put("clouds", s.clouds)
         .put("refreshMin", s.refreshMin)
-        .put("cartoKey", s.cartoKey)
-        .put("maptilerKey", s.maptilerKey)
         .put("bgDim", s.bgDim)
         .put("overlayDetails", s.overlayDetails.name)
         .put("overlayStyle", s.overlayStyle.name)

@@ -277,12 +277,17 @@ Gradle wrapper. For a submission:
 
 - **AntiFeatures: `NonFreeNet`**: map tiles come from CARTO, MapTiler, Esri and OpenTopoMap, and some
   styles require a commercial API key. Declare this in the fdroiddata metadata when submitting.
-- **Fastlane metadata**: text, icon and feature graphic are in `fastlane/metadata/android/en-US/`.
-  Phone screenshots (`images/phoneScreenshots/`) are still to be added. A draft of the fdroiddata
-  metadata is in `fdroid/com.pirasalbe.locationlivewallpaper.yml`.
+- **Fastlane metadata**: text, icon, feature graphic and phone screenshots are in
+  `fastlane/metadata/android/en-US/`. A draft of the fdroiddata metadata is in
+  `fdroid/com.pirasalbe.locationlivewallpaper.yml`.
 - **Versioning**: F-Droid builds should pass `-PbuildNumber=<n>` (see Versioning above).
 - **Signing**: F-Droid uses its own key, so an F-Droid install cannot update the GitHub-signed APK
   (and vice versa) without uninstalling first.
+
+## Contributing
+
+Build, test and style instructions are in [CONTRIBUTING.md](CONTRIBUTING.md); the release
+history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

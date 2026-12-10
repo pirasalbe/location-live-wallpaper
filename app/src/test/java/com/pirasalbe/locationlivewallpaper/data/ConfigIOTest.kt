@@ -1,0 +1,70 @@
+package com.pirasalbe.locationlivewallpaper.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Locks the export/import format: globals at the root, profile-specific values in profiles. */
+@RunWith(RobolectricTestRunner::class)
+class ConfigIOTest {
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        Prefs.sp(context).edit().clear().commit()
+    }
+
+    @Test
+    fun `export keeps globals out of every profile`() {
+        Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "root-key", openWeatherKey = "ow"))
+        Prefs.createProfile(context, "Second")
+        val root = JSONObject(ConfigIO.export(context))
+        val profiles = root.getJSONArray("profiles")
+        assertTrue(profiles.length() >= 2)
+        for (i in 0 until profiles.length()) {
+            val settings = profiles.getJSONObject(i).getJSONObject("settings")
+            assertFalse("profile $i leaks cartoKey", settings.has("cartoKey"))
+            assertFalse("profile $i leaks openWeatherKey", settings.has("openWeatherKey"))
+            assertFalse("profile $i leaks the override", settings.has("refreshWithoutWallpaper"))
+            assertTrue(settings.has("style"))
+        }
+        assertEquals("root-key", root.getJSONObject("settings").getString("cartoKey"))
+    }
+
+    @Test
+    fun `export import round trip restores globals and every profile`() {
+        Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "c", googleWeatherKey = "g"))
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.saveFor(context, second.id, Prefs.loadFor(context, second.id).copy(zoom = 2.2f, overlayOffsetX = 30))
+        val exported = ConfigIO.export(context)
+
+        Prefs.sp(context).edit().clear().commit()
+        val result = ConfigIO.import(context, exported)
+
+        assertTrue(result.message, result.ok)
+        assertEquals("c", Prefs.load(context).cartoKey)
+        assertEquals("g", Prefs.load(context).googleWeatherKey)
+        val imported = Prefs.profiles(context).first { it.name == "Second" }
+        val settings = Prefs.loadFor(context, imported.id)
+        assertEquals(2.2f, settings.zoom, 0.001f)
+        assertEquals(30, settings.overlayOffsetX)
+    }
+
+    @Test
+    fun `legacy single profile file still imports`() {
+        val legacy = JSONObject().put("style", "DARK").put("cartoKey", "x").put("zoom", 2.0).toString()
+        val result = ConfigIO.import(context, legacy)
+        assertTrue(result.ok)
+        assertEquals(MapStyle.DARK, Prefs.load(context).style)
+        assertEquals("x", Prefs.load(context).cartoKey)
+        assertEquals(2f, Prefs.load(context).zoom, 0.001f)
+    }
+}
