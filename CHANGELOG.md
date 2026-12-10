@@ -6,8 +6,9 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 ## Unreleased
 
 ### Added
-- Unit test foundation (JUnit + Robolectric) covering profile storage isolation and
-  configuration export/import.
+- Unit test foundation (JUnit + Robolectric) covering profile storage isolation, configuration
+  export/import, refresh cadence and Battery Saver caps, profile activation, Tasker intent
+  handling, and a settings-screen launch/navigation smoke test (25 tests).
 - `CONTRIBUTING.md` and this changelog.
 - F-Droid listing assets: app icon, feature graphic and phone screenshots.
 - Draft fdroiddata metadata in `fdroid/`.

@@ -1,7 +1,10 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
+import org.robolectric.Shadows.shadowOf
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +25,7 @@ class PrefsTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         Prefs.sp(context).edit().clear().commit()
+        File(context.filesDir, "background.jpg").delete()
     }
 
     /** Keys added since [before], ignoring the global settings stamp every save bumps. */
@@ -86,5 +90,40 @@ class PrefsTest {
         Prefs.saveFor(context, copy.id, Prefs.loadFor(context, copy.id).copy(zoom = 2.9f))
         assertEquals(1.8f, Prefs.loadFor(context, first.id).zoom, 0.001f)
         assertEquals(2.9f, Prefs.loadFor(context, copy.id).zoom, 0.001f)
+    }
+
+    @Test
+    fun `next refresh follows the interval and the Battery Saver cap`() {
+        val now = 1_700_000_000_000L
+        assertEquals(0L, Prefs.nextRefreshAt(context))
+        Prefs.setLastRefreshAt(context, now)
+        assertEquals(now + 60 * 60_000L, Prefs.nextRefreshAt(context))
+
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        shadowOf(power).setIsPowerSaveMode(true)
+        assertEquals(now + Prefs.BATTERY_SAVER_REFRESH_MIN * 60_000L, Prefs.nextRefreshAt(context))
+
+        // A profile that already refreshes less often keeps its longer interval.
+        Prefs.save(context, Prefs.load(context).copy(refreshMin = 360))
+        assertEquals(now + 360 * 60_000L, Prefs.nextRefreshAt(context))
+    }
+
+    @Test
+    fun `legacy install without a profile list migrates the stored photo`() {
+        File(context.filesDir, "background.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        val profile = Prefs.profiles(context).single()
+        assertEquals(Prefs.DEFAULT_PROFILE_ID, profile.id)
+        assertTrue(profile.photoOwned)
+        assertEquals(Prefs.DEFAULT_PROFILE_ID, Prefs.activeProfileId(context))
+    }
+
+    @Test
+    fun `only one profile owns the stored backdrop`() {
+        val first = Prefs.profiles(context).first()
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.ownPhoto(context, first.id)
+        Prefs.ownPhoto(context, second.id)
+        assertFalse(Prefs.profiles(context).first { it.id == first.id }.photoOwned)
+        assertTrue(Prefs.profiles(context).first { it.id == second.id }.photoOwned)
     }
 }

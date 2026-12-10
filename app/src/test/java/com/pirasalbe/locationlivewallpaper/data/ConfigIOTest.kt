@@ -67,4 +67,40 @@ class ConfigIOTest {
         assertEquals("x", Prefs.load(context).cartoKey)
         assertEquals(2f, Prefs.load(context).zoom, 0.001f)
     }
+
+    @Test
+    fun `invalid values fall back to the current settings`() {
+        val current = Prefs.load(context).copy(style = MapStyle.TOPO, zoom = 1.4f)
+        Prefs.save(context, current)
+        val json = JSONObject()
+            .put("style", "NOT_A_STYLE")
+            .put("zoom", 99)
+            .put("overlayDetails", "NOT")
+            .toString()
+
+        val result = ConfigIO.import(context, json)
+
+        assertTrue(result.ok)
+        val loaded = Prefs.load(context)
+        assertEquals(MapStyle.TOPO, loaded.style)
+        assertEquals(3f, loaded.zoom, 0.001f)
+        assertEquals(current.overlayDetails, loaded.overlayDetails)
+    }
+
+    @Test
+    fun `import restores the exported active profile`() {
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.setActiveProfile(context, second.id)
+        val exported = ConfigIO.export(context)
+
+        Prefs.sp(context).edit().clear().commit()
+        assertTrue(ConfigIO.import(context, exported).ok)
+
+        assertEquals(second.id, Prefs.activeProfileId(context))
+    }
+
+    @Test
+    fun `invalid json is rejected`() {
+        assertFalse(ConfigIO.import(context, "{not json").ok)
+    }
 }
