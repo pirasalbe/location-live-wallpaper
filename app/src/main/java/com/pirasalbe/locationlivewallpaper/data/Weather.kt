@@ -17,8 +17,7 @@ import kotlin.math.abs
  * user enters in the app.
  */
 object Weather {
-    /** Coarse condition used to choose an icon. */
-    enum class Condition { CLEAR, PARTLY, CLOUD, RAIN, SNOW, THUNDER, FOG }
+    /** Coarse condition used to choose an icon. */    enum class Condition { CLEAR, PARTLY, CLOUD, RAIN, SNOW, THUNDER, FOG }
 
     data class Data(
         val tempC: Double,
@@ -45,6 +44,16 @@ object Weather {
         )
     }
 
+    /**
+     * Minutes between weather fetches: the provider's own rate when set, otherwise the
+     * wallpaper interval (weather then refreshes together with the location). Battery Saver
+     * caps the result at [Prefs.BATTERY_SAVER_REFRESH_MIN], like the wallpaper refresh.
+     */
+    fun refreshMinutes(s: Settings, batterySaver: Boolean): Int {
+        val configured = if (s.weatherRefreshMin > 0) s.weatherRefreshMin else s.refreshMin
+        return if (batterySaver) maxOf(configured, Prefs.BATTERY_SAVER_REFRESH_MIN) else configured
+    }
+
     /** Starts a background fetch when the cache is old or the location moved. Never blocks. */
     fun maybeRefresh(c: Context, fix: Fix, force: Boolean = false) {
         val s = Prefs.load(c)
@@ -59,9 +68,9 @@ object Weather {
         }
         if (missingKey) return
         val cached = cached(c)
-        // By default the weather follows the wallpaper refresh interval; a non-zero
-        // weatherRefreshMin gives it its own, independently configurable rate.
-        val maxAgeMs = (if (s.weatherRefreshMin > 0) s.weatherRefreshMin else Prefs.effectiveRefreshMin(c)) * 60_000L
+        // By default the weather refreshes together with the location; a non-zero
+        // weatherRefreshMin gives it its own rate. Both are capped in Battery Saver.
+        val maxAgeMs = refreshMinutes(s, Prefs.isBatterySaver(c)) * 60_000L
         val fresh = cached != null &&
             System.currentTimeMillis() - cached.time < maxAgeMs &&
             abs(cached.lat - fix.lat) < MAX_DISTANCE_DEG && abs(cached.lon - fix.lon) < MAX_DISTANCE_DEG

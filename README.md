@@ -34,7 +34,7 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
 - **Weather overlay**: a second box with a condition icon and the current temperature.
   - Providers: Open-Meteo (free, default), OpenWeatherMap and Google Weather (API keys).
   - Independent position, manual X/Y offsets and °C/°F.
-  - Refreshes with the wallpaper interval by default, with an optional separate rate.
+  - Refreshes with the location by default, with an optional separate rate.
 - **Auto refresh** when the wallpaper becomes visible, plus a configurable interval while visible.
   Battery Saver limits refreshes to at most once every 4 hours.
 - **No tap gestures on the wallpaper**: open the app or the system wallpaper settings to change options.

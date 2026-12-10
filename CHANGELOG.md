@@ -13,6 +13,11 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 - F-Droid listing assets: app icon, feature graphic and phone screenshots.
 - Draft fdroiddata metadata in `fdroid/`.
 
+### Changed
+- Weather refreshes together with the location instead of on every wallpaper redraw; the toggle
+  is now "Refresh weather with location".
+- Battery Saver caps a separately configured weather interval at 4 hours too.
+
 ### Fixed
 - Map and weather API keys are no longer written inside each exported profile; they appear once
   in the root `settings` object.

@@ -742,14 +742,14 @@ class SettingsActivity : AppCompatActivity() {
             it?.let { value -> weatherRefreshMin = value.roundToInt(); schedulePreview() }
         }
         weatherRefreshRow.visibility = if (weatherRefreshMin == 0) View.GONE else View.VISIBLE
-        val followWeather = switchRow("Refresh weather with wallpaper", weatherRefreshMin == 0) { follow ->
+        val followWeather = switchRow("Refresh weather with location", weatherRefreshMin == 0) { follow ->
             weatherRefreshMin = if (follow) 0 else weatherRefreshRow.value()?.roundToInt() ?: Prefs.REFRESH_MIN
             weatherRefreshRow.visibility = if (follow) View.GONE else View.VISIBLE
             schedulePreview()
         }
         weatherOptions.addView(followWeather, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         weatherOptions.addView(weatherRefreshRow)
-        weatherOptions.addView(body("When following, weather updates together with the wallpaper refresh interval. Turn the switch off to set a separate rate."))
+        weatherOptions.addView(body("When following, weather updates together with the location refresh. Turn the switch off to set a separate rate. Battery Saver limits both to once every 4 hours."))
         weatherOptions.addView(label("Position"))
         weatherOptions.addView(dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
             weatherPosition = it ?: weatherPosition; schedulePreview()
@@ -1308,7 +1308,6 @@ class SettingsActivity : AppCompatActivity() {
         updatePreviewLabel()
         syncKeysStatus()
         scheduleAutoSave()
-        Weather.maybeRefresh(this, Loc.stored(this) ?: Loc.sample())
         if (!::preview.isInitialized) return
         // While the Settings/Info destinations cover the preview, only saving matters.
         if (::bottomNav.isInitialized && currentDestination != DEST_PROFILES) return

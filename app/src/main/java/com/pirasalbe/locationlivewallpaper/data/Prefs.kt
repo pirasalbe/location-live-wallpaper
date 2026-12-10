@@ -188,9 +188,11 @@ object Prefs {
      */
     fun effectiveRefreshMin(c: Context): Int {
         val configured = load(c).refreshMin
-        val saver = (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-        return if (saver) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
+        return if (isBatterySaver(c)) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
     }
+
+    fun isBatterySaver(c: Context): Boolean =
+        (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
     /** Wall-clock time of the last refresh attempt; the cadence is anchored to it. */
     fun lastRefreshAt(c: Context): Long = sp(c).getLong("lastRefreshAt", 0L)

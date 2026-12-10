@@ -185,7 +185,8 @@ class LiveWallpaperService : WallpaperService() {
             worker.execute {
                 if (destroyed || my != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
-                Weather.maybeRefresh(app, fix)
+                // Weather follows the location refresh, not every redraw (style, profile, colors).
+                if (fresh) Weather.maybeRefresh(app, fix)
                 val bitmap = runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
                     .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
                     .getOrNull() ?: return@execute
