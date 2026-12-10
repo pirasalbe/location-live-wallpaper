@@ -18,15 +18,19 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnLayout
-import com.google.android.material.R as M
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.pirasalbe.locationlivewallpaper.*
-import com.pirasalbe.locationlivewallpaper.data.*
-import com.pirasalbe.locationlivewallpaper.tasker.*
+import com.pirasalbe.locationlivewallpaper.R
+import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.Settings
+import com.pirasalbe.locationlivewallpaper.tasker.TaskerConfig
+import com.pirasalbe.locationlivewallpaper.tasker.TaskerFireReceiver
+import com.pirasalbe.locationlivewallpaper.tasker.TaskerPlugin
+import com.google.android.material.R as M
 
 /**
  * Tasker/Locale plug-in configuration: pick one saved profile (and optionally force a location
@@ -56,101 +60,119 @@ class TaskerEditActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
 
-        val existing = TaskerConfig.fromJson(
-            intent.getBundleExtra(TaskerPlugin.EXTRA_BUNDLE)?.getString(TaskerPlugin.EXTRA_CONFIG)
-        )
+        val existing =
+            TaskerConfig.fromJson(
+                intent.getBundleExtra(TaskerPlugin.EXTRA_BUNDLE)?.getString(TaskerPlugin.EXTRA_CONFIG),
+            )
         profileId = existing.profileId ?: Prefs.activeProfileId(this)
         profileName = existing.profileName ?: Prefs.profiles(this).firstOrNull { it.id == profileId }?.name
         refresh = existing.refreshLocation
         loadProfilePhoto()
 
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(8))
-        }
+        root =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(16), dp(20), dp(8))
+            }
         previewNormalHeight = dp(150)
 
         // Pinned preview with a full-screen toggle.
-        previewImg = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Preview of this profile"
-        }
+        previewImg =
+            ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "Preview of this profile"
+            }
         preview = WallpaperPreview(previewImg)
         previewFrame = FrameLayout(this)
-        previewCard = MaterialCardView(this).apply {
-            radius = dp(16).toFloat()
-            cardElevation = 0f
-            setContentPadding(0, 0, 0, 0)
-            addView(previewImg, FrameLayout.LayoutParams(-1, -1))
-        }
-        previewToggle = FloatingActionButton(this).apply {
-            id = View.generateViewId()
-            setImageResource(R.drawable.ic_fullscreen)
-            contentDescription = "Show full-screen preview"
-            size = FloatingActionButton.SIZE_MINI
-            useCompatPadding = false
-            setOnClickListener { setPreviewExpanded(!previewExpanded) }
-        }
+        previewCard =
+            MaterialCardView(this).apply {
+                radius = dp(16).toFloat()
+                cardElevation = 0f
+                setContentPadding(0, 0, 0, 0)
+                addView(previewImg, FrameLayout.LayoutParams(-1, -1))
+            }
+        previewToggle =
+            FloatingActionButton(this).apply {
+                id = View.generateViewId()
+                setImageResource(R.drawable.ic_fullscreen)
+                contentDescription = "Show full-screen preview"
+                size = FloatingActionButton.SIZE_MINI
+                useCompatPadding = false
+                setOnClickListener { setPreviewExpanded(!previewExpanded) }
+            }
         previewFrame.addView(previewCard, FrameLayout.LayoutParams(-1, -1))
         previewFrame.addView(
             previewToggle,
             FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(8); rightMargin = dp(8)
+                topMargin = dp(8)
+                rightMargin = dp(8)
             },
         )
         root.addView(previewFrame, LinearLayout.LayoutParams(-1, previewNormalHeight).apply { bottomMargin = dp(8) })
 
-        form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(24))
-        }
+        form =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(24))
+            }
         form.addView(label("Profile"))
         val profiles = Prefs.profiles(this)
-        form.addView(dropdownField(this, "Profile", profiles, { it.name }, profiles.firstOrNull { it.id == profileId }) { picked ->
-            profileId = picked?.id
-            profileName = picked?.name
-            loadProfilePhoto()
-            schedulePreview()
-        })
-        form.addView(MaterialSwitch(this).apply {
-            text = "Force location refresh"
-            isChecked = refresh
-            setOnCheckedChangeListener { _, checked -> refresh = checked }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        form.addView(
+            dropdownField(this, "Profile", profiles, { it.name }, profiles.firstOrNull { it.id == profileId }) { picked ->
+                profileId = picked?.id
+                profileName = picked?.name
+                loadProfilePhoto()
+                schedulePreview()
+            },
+        )
+        form.addView(
+            MaterialSwitch(this).apply {
+                text = "Force location refresh"
+                isChecked = refresh
+                setOnCheckedChangeListener { _, checked -> refresh = checked }
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) },
+        )
         form.addView(note("Applying a profile also loads its background photo. Force refresh fetches a new location fix immediately."))
         root.addView(form, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Save / Cancel pinned at the bottom.
-        buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val cancel = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Cancel"
-            setOnClickListener {
-                setResult(RESULT_CANCELED)
-                finish()
+        buttons =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
             }
-        }
-        val save = MaterialButton(this).apply {
-            text = "Save"
-            setOnClickListener { saveAndFinish() }
-        }
+        val cancel =
+            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+                text = "Cancel"
+                setOnClickListener {
+                    setResult(RESULT_CANCELED)
+                    finish()
+                }
+            }
+        val save =
+            MaterialButton(this).apply {
+                text = "Save"
+                setOnClickListener { saveAndFinish() }
+            }
         buttons.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
         buttons.addView(save, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         root.addView(buttons)
 
         setContentView(root)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (previewExpanded) {
-                    setPreviewExpanded(false)
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (previewExpanded) {
+                        setPreviewExpanded(false)
+                    } else {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
-            }
-        })
+            },
+        )
         previewImg.doOnLayout { schedulePreview() }
         previewImg.post { schedulePreview() }
 
@@ -169,8 +191,7 @@ class TaskerEditActivity : AppCompatActivity() {
         previewBackdrop = profile?.photoUri?.let { decodePreview(Uri.parse(it)) }
     }
 
-    private fun previewSettings(): Settings =
-        profileId?.let { Prefs.loadFor(this, it) } ?: Prefs.load(this)
+    private fun previewSettings(): Settings = profileId?.let { Prefs.loadFor(this, it) } ?: Prefs.load(this)
 
     private fun schedulePreview() {
         if (!::preview.isInitialized) return
@@ -185,30 +206,33 @@ class TaskerEditActivity : AppCompatActivity() {
     }
 
     /** Small in-memory copy of a profile photo, used only to render the preview. */
-    private fun decodePreview(uri: Uri): Bitmap? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= 800 && bounds.outHeight / (sample * 2) >= 400) sample *= 2
-        contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        }
-    }.onFailure { AppLog.w("TaskerEdit", "Could not decode the profile photo for the preview", it) }.getOrNull()
+    private fun decodePreview(uri: Uri): Bitmap? =
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 800 && bounds.outHeight / (sample * 2) >= 400) sample *= 2
+            contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        }.onFailure { AppLog.w("TaskerEdit", "Could not decode the profile photo for the preview", it) }.getOrNull()
 
     private fun saveAndFinish() {
-        val config = TaskerConfig(
-            profileId = profileId,
-            profileName = profileName,
-            refreshLocation = refresh,
-        )
-        val result = Intent().apply {
-            putExtra(
-                TaskerPlugin.EXTRA_BUNDLE,
-                Bundle().apply { putString(TaskerPlugin.EXTRA_CONFIG, config.toJson()) },
+        val config =
+            TaskerConfig(
+                profileId = profileId,
+                profileName = profileName,
+                refreshLocation = refresh,
             )
-            putExtra(TaskerPlugin.EXTRA_STRING_BLURB, config.blurb())
-        }
+        val result =
+            Intent().apply {
+                putExtra(
+                    TaskerPlugin.EXTRA_BUNDLE,
+                    Bundle().apply { putString(TaskerPlugin.EXTRA_CONFIG, config.toJson()) },
+                )
+                putExtra(TaskerPlugin.EXTRA_STRING_BLURB, config.blurb())
+            }
         setResult(RESULT_OK, result)
         finish()
     }
@@ -218,11 +242,12 @@ class TaskerEditActivity : AppCompatActivity() {
         previewExpanded = expanded
         form.visibility = if (expanded) View.GONE else View.VISIBLE
         buttons.visibility = if (expanded) View.GONE else View.VISIBLE
-        previewFrame.layoutParams = if (expanded) {
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        } else {
-            LinearLayout.LayoutParams(-1, previewNormalHeight)
-        }
+        previewFrame.layoutParams =
+            if (expanded) {
+                LinearLayout.LayoutParams(-1, 0, 1f)
+            } else {
+                LinearLayout.LayoutParams(-1, previewNormalHeight)
+            }
         previewFrame.setPadding(0, 0, 0, if (expanded) 0 else dp(8))
         previewCard.radius = if (expanded) 0f else dp(16).toFloat()
         root.setPadding(
@@ -245,16 +270,18 @@ class TaskerEditActivity : AppCompatActivity() {
         schedulePreview()
     }
 
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-        setPadding(0, dp(12), 0, dp(2))
-    }
+    private fun label(text: String) =
+        TextView(this).apply {
+            this.text = text
+            setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
+            setPadding(0, dp(12), 0, dp(2))
+        }
 
-    private fun note(text: String) = TextView(this).apply {
-        this.text = text
-        setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-        alpha = 0.72f
-        setPadding(0, dp(4), 0, dp(4))
-    }
+    private fun note(text: String) =
+        TextView(this).apply {
+            this.text = text
+            setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
+            alpha = 0.72f
+            setPadding(0, dp(4), 0, dp(4))
+        }
 }

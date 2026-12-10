@@ -92,47 +92,73 @@ enum class MapStyle(
     val keyProvider: KeyProvider? = null,
 ) {
     VOYAGER(
-        "Voyager (Google Maps-like)", "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png?key={key}",
-        false, keyProvider = KeyProvider.CARTO,
+        "Voyager (Google Maps-like)",
+        "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        keyProvider = KeyProvider.CARTO,
     ),
     LIGHT(
-        "Light minimal", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
-        false, keyProvider = KeyProvider.CARTO,
+        "Light minimal",
+        "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        keyProvider = KeyProvider.CARTO,
     ),
     DARK(
-        "Dark", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
-        true, keyProvider = KeyProvider.CARTO,
+        "Dark",
+        "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true,
+        keyProvider = KeyProvider.CARTO,
     ),
     DUSK(
-        "Dusk (duotone)", "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
-        true, 0xFF14123A.toInt() to 0xFFFF9EC4.toInt(), keyProvider = KeyProvider.CARTO,
+        "Dusk (duotone)",
+        "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
+        true,
+        0xFF14123A.toInt() to 0xFFFF9EC4.toInt(),
+        keyProvider = KeyProvider.CARTO,
     ),
     SAND(
-        "Sand (duotone)", "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
-        false, 0xFF5B4636.toInt() to 0xFFF7EEDD.toInt(), keyProvider = KeyProvider.CARTO,
+        "Sand (duotone)",
+        "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        0xFF5B4636.toInt() to 0xFFF7EEDD.toInt(),
+        keyProvider = KeyProvider.CARTO,
     ),
     TOPO("Terrain", "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", false),
     SAT("Satellite", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", true),
     MAPTILER_STREETS(
-        "MapTiler Streets (API key)", "https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, keyProvider = KeyProvider.MAPTILER,
+        "MapTiler Streets (API key)",
+        "https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_OUTDOOR(
-        "MapTiler Outdoor (API key)", "https://api.maptiler.com/maps/outdoor-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, keyProvider = KeyProvider.MAPTILER,
+        "MapTiler Outdoor (API key)",
+        "https://api.maptiler.com/maps/outdoor-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_WATERCOLOR(
-        "MapTiler Watercolor (API key)", "https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}@2x.png?key={key}",
-        false, keyProvider = KeyProvider.MAPTILER,
+        "MapTiler Watercolor (API key)",
+        "https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}@2x.png?key={key}",
+        false,
+        keyProvider = KeyProvider.MAPTILER,
     ),
 }
 
 data class Settings(
-    val earth: Boolean, val style: MapStyle, val styleSelection: StyleSelection,
-    val lightStyle: MapStyle, val darkStyle: MapStyle, val mapTheme: MapTheme,
-    val zoom: Float, val tilt: Float, val spin: Float,
-    val clouds: Boolean, val refreshMin: Int,
-    val cartoKey: String = "", val maptilerKey: String = "",
+    val earth: Boolean,
+    val style: MapStyle,
+    val styleSelection: StyleSelection,
+    val lightStyle: MapStyle,
+    val darkStyle: MapStyle,
+    val mapTheme: MapTheme,
+    val zoom: Float,
+    val tilt: Float,
+    val spin: Float,
+    val clouds: Boolean,
+    val refreshMin: Int,
+    val cartoKey: String = "",
+    val maptilerKey: String = "",
     /** 0..80: how strongly the photo backdrop is dimmed under the map. */
     val bgDim: Int = 35,
     /** Location details box: when to show it, how it looks, where it sits and what it contains. */
@@ -160,26 +186,30 @@ data class Settings(
     /** Allow Tasker location refreshes when the wallpaper isn't detected (lock-screen-only setups). */
     val refreshWithoutWallpaper: Boolean = false,
 ) {
-    fun key(provider: KeyProvider?): String = when (provider) {
-        KeyProvider.CARTO -> cartoKey
-        KeyProvider.MAPTILER -> maptilerKey
-        null -> ""
-    }
+    fun key(provider: KeyProvider?): String =
+        when (provider) {
+            KeyProvider.CARTO -> cartoKey
+            KeyProvider.MAPTILER -> maptilerKey
+            null -> ""
+        }
 
     /** Effective map style: manual always uses `style`; auto uses light/dark style based on system mode. */
-    fun effectiveStyle(c: Context): MapStyle = when (styleSelection) {
-        StyleSelection.MANUAL -> style
-        StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(c)) darkStyle else lightStyle
-    }
+    fun effectiveStyle(c: Context): MapStyle =
+        when (styleSelection) {
+            StyleSelection.MANUAL -> style
+            StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(c)) darkStyle else lightStyle
+        }
 }
 
 object Prefs {
     const val REFRESH_MIN = 15
     const val REFRESH_MAX = 360
     const val REFRESH_STEP = 15
+
     /** Battery Saver never refreshes more often than this (4 hours). */
     const val BATTERY_SAVER_REFRESH_MIN = 240
     const val BG_DIM_MAX = 80
+
     fun sp(c: Context) = c.getSharedPreferences("p", 0)
 
     /**
@@ -191,13 +221,15 @@ object Prefs {
         return if (isBatterySaver(c)) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
     }
 
-    fun isBatterySaver(c: Context): Boolean =
-        (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    fun isBatterySaver(c: Context): Boolean = (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
     /** Wall-clock time of the last refresh attempt; the cadence is anchored to it. */
     fun lastRefreshAt(c: Context): Long = sp(c).getLong("lastRefreshAt", 0L)
 
-    fun setLastRefreshAt(c: Context, time: Long) {
+    fun setLastRefreshAt(
+        c: Context,
+        time: Long,
+    ) {
         sp(c).edit().putLong("lastRefreshAt", time).apply()
     }
 
@@ -234,18 +266,19 @@ object Prefs {
 
     fun profiles(c: Context): List<Profile> {
         val raw = sp(c).getString("profiles", null) ?: return migrateProfile(c)
-        val parsed = runCatching {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                Profile(
-                    id = o.getString("id"),
-                    name = o.getString("name"),
-                    photoUri = o.optString("photoUri", "").takeIf { it.isNotBlank() },
-                    photoOwned = o.optBoolean("photoOwned", false),
-                )
-            }
-        }.getOrNull()
+        val parsed =
+            runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    Profile(
+                        id = o.getString("id"),
+                        name = o.getString("name"),
+                        photoUri = o.optString("photoUri", "").takeIf { it.isNotBlank() },
+                        photoOwned = o.optBoolean("photoOwned", false),
+                    )
+                }
+            }.getOrNull()
         return if (parsed.isNullOrEmpty()) migrateProfile(c) else parsed
     }
 
@@ -257,14 +290,19 @@ object Prefs {
         return listOf(profile)
     }
 
-    private fun writeProfiles(c: Context, list: List<Profile>) {
+    private fun writeProfiles(
+        c: Context,
+        list: List<Profile>,
+    ) {
         val arr = JSONArray()
         list.forEach { prof ->
-            arr.put(JSONObject()
-                .put("id", prof.id)
-                .put("name", prof.name)
-                .put("photoUri", prof.photoUri ?: "")
-                .put("photoOwned", prof.photoOwned))
+            arr.put(
+                JSONObject()
+                    .put("id", prof.id)
+                    .put("name", prof.name)
+                    .put("photoUri", prof.photoUri ?: "")
+                    .put("photoOwned", prof.photoOwned),
+            )
         }
         sp(c).edit().putString("profiles", arr.toString()).apply()
     }
@@ -277,7 +315,10 @@ object Prefs {
 
     fun activeProfile(c: Context): Profile = profiles(c).first { it.id == activeProfileId(c) }
 
-    fun setActiveProfile(c: Context, id: String) {
+    fun setActiveProfile(
+        c: Context,
+        id: String,
+    ) {
         if (profiles(c).none { it.id == id }) return
         // The stamp makes open screens and the wallpaper reload the newly active profile instead
         // of keeping (and later saving) the previous one's values.
@@ -287,7 +328,10 @@ object Prefs {
             .apply()
     }
 
-    fun updateProfile(c: Context, updated: Profile) {
+    fun updateProfile(
+        c: Context,
+        updated: Profile,
+    ) {
         writeProfiles(c, profiles(c).map { if (it.id == updated.id) updated else it })
     }
 
@@ -295,17 +339,28 @@ object Prefs {
      * Stores (or clears) a profile's photo pointer. [owned] means the backdrop currently in app
      * storage is this profile's photo; it is only true for the profile that is active.
      */
-    fun setProfilePhoto(c: Context, id: String, uri: String?, owned: Boolean = false) {
+    fun setProfilePhoto(
+        c: Context,
+        id: String,
+        uri: String?,
+        owned: Boolean = false,
+    ) {
         val prof = profiles(c).firstOrNull { it.id == id } ?: return
         updateProfile(c, prof.copy(photoUri = uri, photoOwned = owned && uri != null))
     }
 
     /** Makes [id] the only profile that owns the stored backdrop. */
-    fun ownPhoto(c: Context, id: String) {
+    fun ownPhoto(
+        c: Context,
+        id: String,
+    ) {
         writeProfiles(c, profiles(c).map { it.copy(photoOwned = it.id == id) })
     }
 
-    fun createProfile(c: Context, name: String): Profile {
+    fun createProfile(
+        c: Context,
+        name: String,
+    ): Profile {
         val list = profiles(c).toMutableList()
         val prof = Profile("p" + System.currentTimeMillis().toString(36), uniqueName(list, name))
         // Start from the current profile so the new one is immediately usable.
@@ -315,28 +370,39 @@ object Prefs {
         return prof
     }
 
-    fun duplicateProfile(c: Context, id: String): Profile? {
+    fun duplicateProfile(
+        c: Context,
+        id: String,
+    ): Profile? {
         val list = profiles(c).toMutableList()
         val src = list.firstOrNull { it.id == id } ?: return null
-        val copy = Profile(
-            id = "p" + System.currentTimeMillis().toString(36),
-            name = uniqueName(list, src.name + " copy"),
-            photoUri = src.photoUri,
-            photoOwned = src.photoOwned,
-        )
+        val copy =
+            Profile(
+                id = "p" + System.currentTimeMillis().toString(36),
+                name = uniqueName(list, src.name + " copy"),
+                photoUri = src.photoUri,
+                photoOwned = src.photoOwned,
+            )
         saveFor(c, copy.id, loadFor(c, id))
         list.add(copy)
         writeProfiles(c, list)
         return copy
     }
 
-    fun renameProfile(c: Context, id: String, name: String) {
+    fun renameProfile(
+        c: Context,
+        id: String,
+        name: String,
+    ) {
         val list = profiles(c)
         val prof = list.firstOrNull { it.id == id } ?: return
         updateProfile(c, prof.copy(name = uniqueName(list.filter { it.id != id }, name.trim().ifBlank { prof.name })))
     }
 
-    fun deleteProfile(c: Context, id: String): Boolean {
+    fun deleteProfile(
+        c: Context,
+        id: String,
+    ): Boolean {
         val list = profiles(c)
         if (list.size <= 1) return false
         val prof = list.firstOrNull { it.id == id } ?: return false
@@ -361,7 +427,11 @@ object Prefs {
     }
 
     /** Replaces the whole profile list (used by configuration import). */
-    fun replaceProfiles(c: Context, list: List<Profile>, activeId: String?) {
+    fun replaceProfiles(
+        c: Context,
+        list: List<Profile>,
+        activeId: String?,
+    ) {
         if (list.isEmpty()) return
         val e = sp(c).edit()
         sp(c).all.keys.filter { it.startsWith("p_") }.forEach { e.remove(it) }
@@ -370,7 +440,10 @@ object Prefs {
         setActiveProfile(c, activeId ?: list.first().id)
     }
 
-    private fun uniqueName(existing: List<Profile>, wanted: String): String {
+    private fun uniqueName(
+        existing: List<Profile>,
+        wanted: String,
+    ): String {
         val base = wanted.trim().ifBlank { "Profile" }
         if (existing.none { it.name == base }) return base
         var i = 2
@@ -383,13 +456,19 @@ object Prefs {
     fun load(c: Context): Settings = loadFor(c, activeProfileId(c))
 
     /** Reads one profile. API keys are global and always read from the root namespace. */
-    fun loadFor(c: Context, profileId: String): Settings {
+    fun loadFor(
+        c: Context,
+        profileId: String,
+    ): Settings {
         val p = sp(c)
         val pre = prefix(profileId)
         // Older builds stored a single "apiKey" (used for MapTiler).
         val legacyKey = p.getString("apiKey", "") ?: ""
-        fun styleAt(key: String, def: Int) =
-            MapStyle.entries[p.getInt(pre + key, def).coerceIn(0, MapStyle.entries.size - 1)]
+
+        fun styleAt(
+            key: String,
+            def: Int,
+        ) = MapStyle.entries[p.getInt(pre + key, def).coerceIn(0, MapStyle.entries.size - 1)]
         return Settings(
             earth = p.getBoolean(pre + "earth", false),
             style = styleAt("style", MapStyle.VOYAGER.ordinal),
@@ -427,10 +506,17 @@ object Prefs {
         )
     }
 
-    fun save(c: Context, s: Settings) = saveFor(c, activeProfileId(c), s)
+    fun save(
+        c: Context,
+        s: Settings,
+    ) = saveFor(c, activeProfileId(c), s)
 
     /** Writes one profile. API keys are global and always written to the root namespace. */
-    fun saveFor(c: Context, profileId: String, s: Settings) {
+    fun saveFor(
+        c: Context,
+        profileId: String,
+        s: Settings,
+    ) {
         val pre = prefix(profileId)
         sp(c).edit()
             .putBoolean(pre + "earth", s.earth).putInt(pre + "style", s.style.ordinal)
@@ -464,7 +550,10 @@ object Prefs {
      * Writes the app-wide settings (API keys, lock-screen override) to the root namespace.
      * They are shared by every profile and are never stored inside one.
      */
-    fun saveGlobals(c: Context, s: Settings) {
+    fun saveGlobals(
+        c: Context,
+        s: Settings,
+    ) {
         sp(c).edit()
             .putString("cartoKey", s.cartoKey)
             .putString("maptilerKey", s.maptilerKey)
@@ -478,7 +567,10 @@ object Prefs {
     /** Verbose logging switch (Advanced tab). Warnings and errors are always recorded. */
     fun debug(c: Context): Boolean = sp(c).getBoolean("debug", false)
 
-    fun setDebug(c: Context, enabled: Boolean) {
+    fun setDebug(
+        c: Context,
+        enabled: Boolean,
+    ) {
         sp(c).edit().putBoolean("debug", enabled).apply()
         AppLog.setDebugEnabled(enabled)
     }
@@ -486,7 +578,10 @@ object Prefs {
     /** URI of the last photo applied by a Tasker action, used to avoid re-importing it every run. */
     fun taskerPhoto(c: Context): String? = sp(c).getString("taskerPhoto", null)
 
-    fun setTaskerPhoto(c: Context, uri: String?) {
+    fun setTaskerPhoto(
+        c: Context,
+        uri: String?,
+    ) {
         sp(c).edit().apply {
             if (uri == null) remove("taskerPhoto") else putString("taskerPhoto", uri)
         }.apply()

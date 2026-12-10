@@ -27,7 +27,10 @@ class TaskerReceiverTest {
     }
 
     /** The receiver applies the intent on a background thread; wait for it, bounded. */
-    private fun await(timeoutMs: Long = 5_000, condition: () -> Boolean) {
+    private fun await(
+        timeoutMs: Long = 5_000,
+        condition: () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!condition()) {
             if (System.currentTimeMillis() > deadline) fail("timed out waiting for the intent to apply")

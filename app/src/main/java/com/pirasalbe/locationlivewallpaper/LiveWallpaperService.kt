@@ -17,9 +17,13 @@ import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.data.Background
+import com.pirasalbe.locationlivewallpaper.data.Loc
+import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.Weather
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import com.pirasalbe.locationlivewallpaper.data.*
 
 /**
  * Lets the settings screen and Tasker ask the live engine to re-render without restarting it.
@@ -27,9 +31,12 @@ import com.pirasalbe.locationlivewallpaper.data.*
  */
 object WallpaperBus {
     @Volatile var refresh: (() -> Unit)? = null
+
     /** Cheap redraw with the current data, used when background work (weather) completes. */
     @Volatile var redraw: (() -> Unit)? = null
+
     @Volatile var colorsChanged: (() -> Unit)? = null
+
     fun request() = refresh?.invoke()
 }
 
@@ -38,12 +45,13 @@ class LiveWallpaperService : WallpaperService() {
 
     companion object {
         /** True when this live wallpaper is the one currently applied to the home screen. */
-        fun isSet(c: Context): Boolean = try {
-            WallpaperManager.getInstance(c).wallpaperInfo?.component ==
-                ComponentName(c, LiveWallpaperService::class.java)
-        } catch (_: Exception) {
-            false
-        }
+        fun isSet(c: Context): Boolean =
+            try {
+                WallpaperManager.getInstance(c).wallpaperInfo?.component ==
+                    ComponentName(c, LiveWallpaperService::class.java)
+            } catch (_: Exception) {
+                false
+            }
     }
 
     inner class RenderEngine : Engine() {
@@ -52,14 +60,20 @@ class LiveWallpaperService : WallpaperService() {
         private val generation = AtomicInteger()
 
         @Volatile private var frame: Bitmap? = null
+
         @Volatile private var visible = false
+
         @Volatile private var destroyed = false
+
         @Volatile private var lastColorsKey = ""
+
         @Volatile private var configDirty = false
+
         /** Settings stamp of the last scheduled render; a newer save forces a redraw. */
         @Volatile private var lastRenderedStamp = -1L
 
         @Volatile private var width = 0
+
         @Volatile private var height = 0
 
         private val refreshAction: () -> Unit = { render(fresh = true) }
@@ -73,15 +87,16 @@ class LiveWallpaperService : WallpaperService() {
             }
         }
 
-        private val periodic = object : Runnable {
-            override fun run() {
-                if (!visible) return
-                // Wall-clock due check, not "interval since last tick": the interval may have
-                // changed (settings, Battery Saver) since this tick was armed.
-                if (System.currentTimeMillis() >= Prefs.nextRefreshAt(applicationContext)) render(fresh = true)
-                scheduleNext()
+        private val periodic =
+            object : Runnable {
+                override fun run() {
+                    if (!visible) return
+                    // Wall-clock due check, not "interval since last tick": the interval may have
+                    // changed (settings, Battery Saver) since this tick was armed.
+                    if (System.currentTimeMillis() >= Prefs.nextRefreshAt(applicationContext)) render(fresh = true)
+                    scheduleNext()
+                }
             }
-        }
 
         /**
          * Arms the next tick at the wall-clock due time. The countdown is derived from the last
@@ -99,13 +114,17 @@ class LiveWallpaperService : WallpaperService() {
         }
 
         /** Dark-mode / locale changes don't necessarily resize the surface, so listen for them. */
-        private val configReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED) return
-                configDirty = true
-                if (visible) render(fresh = false)
+        private val configReceiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent,
+                ) {
+                    if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED) return
+                    configDirty = true
+                    if (visible) render(fresh = false)
+                }
             }
-        }
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
@@ -114,8 +133,10 @@ class LiveWallpaperService : WallpaperService() {
             WallpaperBus.redraw = redrawAction
             WallpaperBus.colorsChanged = colorsAction
             ContextCompat.registerReceiver(
-                this@LiveWallpaperService, configReceiver,
-                IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+                this@LiveWallpaperService,
+                configReceiver,
+                IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }
 
@@ -133,7 +154,12 @@ class LiveWallpaperService : WallpaperService() {
             super.onDestroy()
         }
 
-        override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+        override fun onSurfaceChanged(
+            holder: SurfaceHolder,
+            format: Int,
+            w: Int,
+            h: Int,
+        ) {
             super.onSurfaceChanged(holder, format, w, h)
             width = w
             height = h
@@ -146,11 +172,15 @@ class LiveWallpaperService : WallpaperService() {
             if (visible) {
                 val due = Prefs.nextRefreshAt(applicationContext) <= System.currentTimeMillis()
                 // Reuse the current frame when nothing meaningful changed; screen-on happens a lot.
-                val needsRender = frame == null || configDirty ||
-                    Prefs.stamp(applicationContext) != lastRenderedStamp ||
-                    Loc.stored(applicationContext) == null || due
-                if (needsRender) render(fresh = Loc.stored(applicationContext) == null || due)
-                else draw()
+                val needsRender =
+                    frame == null || configDirty ||
+                        Prefs.stamp(applicationContext) != lastRenderedStamp ||
+                        Loc.stored(applicationContext) == null || due
+                if (needsRender) {
+                    render(fresh = Loc.stored(applicationContext) == null || due)
+                } else {
+                    draw()
+                }
                 configDirty = false
                 scheduleNext()
             }
@@ -187,9 +217,10 @@ class LiveWallpaperService : WallpaperService() {
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
                 // Weather follows the location refresh, not every redraw (style, profile, colors).
                 if (fresh) Weather.maybeRefresh(app, fix)
-                val bitmap = runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
-                    .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
-                    .getOrNull() ?: return@execute
+                val bitmap =
+                    runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
+                        .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
+                        .getOrNull() ?: return@execute
                 if (destroyed || my != generation.get()) {
                     bitmap.recycle()
                     return@execute

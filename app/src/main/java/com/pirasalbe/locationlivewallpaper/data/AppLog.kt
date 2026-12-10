@@ -23,6 +23,7 @@ object AppLog {
     private val lock = Any()
 
     @Volatile private var file: File? = null
+
     @Volatile private var debugEnabled = false
     private var crashHandlerInstalled = false
 
@@ -36,35 +37,55 @@ object AppLog {
             e("Crash", "Uncaught exception on thread '${thread.name}'", error)
             previous?.uncaughtException(thread, error)
         }
-        d("AppLog", "Logging initialized (debug=${debugEnabled})")
+        d("AppLog", "Logging initialized (debug=$debugEnabled)")
     }
 
     fun setDebugEnabled(enabled: Boolean) {
         debugEnabled = enabled
     }
 
-    fun d(tag: String, message: String) {
+    fun d(
+        tag: String,
+        message: String,
+    ) {
         if (debugEnabled) write("D", tag, message, null)
     }
 
-    fun i(tag: String, message: String) {
+    fun i(
+        tag: String,
+        message: String,
+    ) {
         if (debugEnabled) write("I", tag, message, null)
     }
 
-    fun w(tag: String, message: String, error: Throwable? = null) {
+    fun w(
+        tag: String,
+        message: String,
+        error: Throwable? = null,
+    ) {
         write("W", tag, message, error)
     }
 
-    fun e(tag: String, message: String, error: Throwable? = null) {
+    fun e(
+        tag: String,
+        message: String,
+        error: Throwable? = null,
+    ) {
         write("E", tag, message, error)
     }
 
-    private fun write(level: String, tag: String, message: String, error: Throwable?) {
+    private fun write(
+        level: String,
+        tag: String,
+        message: String,
+        error: Throwable?,
+    ) {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
-        val line = buildString {
-            append(time).append(' ').append(level).append('/').append(tag).append(": ").append(message)
-            if (error != null) append('\n').append(Log.getStackTraceString(error).trimEnd())
-        }
+        val line =
+            buildString {
+                append(time).append(' ').append(level).append('/').append(tag).append(": ").append(message)
+                if (error != null) append('\n').append(Log.getStackTraceString(error).trimEnd())
+            }
         when (level) {
             "D" -> Log.d(TAG, line)
             "I" -> Log.i(TAG, line)
@@ -86,32 +107,41 @@ object AppLog {
 
     /** Human-readable report for export. Never includes API keys. */
     fun export(c: Context): String {
-        val version = runCatching {
-            @Suppress("DEPRECATION")
-            c.packageManager.getPackageInfo(c.packageName, 0).versionName
-        }.getOrNull() ?: "?"
+        val version =
+            runCatching {
+                @Suppress("DEPRECATION")
+                c.packageManager.getPackageInfo(c.packageName, 0).versionName
+            }.getOrNull() ?: "?"
         val s = Prefs.load(c)
         val active = Prefs.activeProfile(c)
-        val header = buildString {
-            appendLine("Location Live Wallpaper logs")
-            appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
-            appendLine("App: $version (${
-                c.packageName
-            })")
-            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Debug logging: ${if (debugEnabled) "on" else "off"}")
-            appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(c).size}")
-            appendLine("Settings: earth=${s.earth}, style=${s.style.name}, styleMode=${s.styleSelection.name}, " +
-                "light=${s.lightStyle.name}, dark=${s.darkStyle.name}, theme=${s.mapTheme.name}")
-            appendLine("API keys: CARTO=${if (s.cartoKey.isBlank()) "not set" else "set"}, " +
-                "MapTiler=${if (s.maptilerKey.isBlank()) "not set" else "set"}")
-            appendLine("Background photo: ${if (Background.has(c)) "set" else "none"}")
-            appendLine()
-        }
-        val logs = synchronized(lock) {
-            runCatching { file?.takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
-        }
+        val header =
+            buildString {
+                appendLine("Location Live Wallpaper logs")
+                appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
+                appendLine(
+                    "App: $version (${
+                        c.packageName
+                    })",
+                )
+                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine("Debug logging: ${if (debugEnabled) "on" else "off"}")
+                appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(c).size}")
+                appendLine(
+                    "Settings: earth=${s.earth}, style=${s.style.name}, styleMode=${s.styleSelection.name}, " +
+                        "light=${s.lightStyle.name}, dark=${s.darkStyle.name}, theme=${s.mapTheme.name}",
+                )
+                appendLine(
+                    "API keys: CARTO=${if (s.cartoKey.isBlank()) "not set" else "set"}, " +
+                        "MapTiler=${if (s.maptilerKey.isBlank()) "not set" else "set"}",
+                )
+                appendLine("Background photo: ${if (Background.has(c)) "set" else "none"}")
+                appendLine()
+            }
+        val logs =
+            synchronized(lock) {
+                runCatching { file?.takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
+            }
         return header + logs.ifBlank { "(no log entries yet)\n" }
     }
 }

@@ -21,55 +21,58 @@ object ConfigIO {
     data class ImportResult(val ok: Boolean, val message: String)
 
     /** Profile-specific settings only: everything that can differ between profiles. */
-    private fun profileJson(s: Settings): JSONObject = JSONObject()
-        .put("earth", s.earth)
-        .put("style", s.style.name)
-        .put("styleSelection", s.styleSelection.name)
-        .put("lightStyle", s.lightStyle.name)
-        .put("darkStyle", s.darkStyle.name)
-        .put("mapTheme", s.mapTheme.name)
-        .put("zoom", s.zoom.toDouble())
-        .put("tilt", s.tilt.toDouble())
-        .put("spin", s.spin.toDouble())
-        .put("clouds", s.clouds)
-        .put("refreshMin", s.refreshMin)
-        .put("bgDim", s.bgDim)
-        .put("overlayDetails", s.overlayDetails.name)
-        .put("overlayStyle", s.overlayStyle.name)
-        .put("overlayPosition", s.overlayPosition.name)
-        .put("overlayName", s.overlayShowName)
-        .put("overlayCoords", s.overlayShowCoords)
-        .put("overlayUpdated", s.overlayShowUpdated)
-        .put("overlayStyleLine", s.overlayShowStyle)
-        .put("overlayOffsetX", s.overlayOffsetX)
-        .put("overlayOffsetY", s.overlayOffsetY)
-        .put("weatherEnabled", s.weatherEnabled)
-        .put("weatherProvider", s.weatherProvider.name)
-        .put("weatherUnit", s.weatherUnit.name)
-        .put("weatherPosition", s.weatherPosition.name)
-        .put("weatherOffsetX", s.weatherOffsetX)
-        .put("weatherOffsetY", s.weatherOffsetY)
-        .put("weatherRefreshMin", s.weatherRefreshMin)
+    private fun profileJson(s: Settings): JSONObject =
+        JSONObject()
+            .put("earth", s.earth)
+            .put("style", s.style.name)
+            .put("styleSelection", s.styleSelection.name)
+            .put("lightStyle", s.lightStyle.name)
+            .put("darkStyle", s.darkStyle.name)
+            .put("mapTheme", s.mapTheme.name)
+            .put("zoom", s.zoom.toDouble())
+            .put("tilt", s.tilt.toDouble())
+            .put("spin", s.spin.toDouble())
+            .put("clouds", s.clouds)
+            .put("refreshMin", s.refreshMin)
+            .put("bgDim", s.bgDim)
+            .put("overlayDetails", s.overlayDetails.name)
+            .put("overlayStyle", s.overlayStyle.name)
+            .put("overlayPosition", s.overlayPosition.name)
+            .put("overlayName", s.overlayShowName)
+            .put("overlayCoords", s.overlayShowCoords)
+            .put("overlayUpdated", s.overlayShowUpdated)
+            .put("overlayStyleLine", s.overlayShowStyle)
+            .put("overlayOffsetX", s.overlayOffsetX)
+            .put("overlayOffsetY", s.overlayOffsetY)
+            .put("weatherEnabled", s.weatherEnabled)
+            .put("weatherProvider", s.weatherProvider.name)
+            .put("weatherUnit", s.weatherUnit.name)
+            .put("weatherPosition", s.weatherPosition.name)
+            .put("weatherOffsetX", s.weatherOffsetX)
+            .put("weatherOffsetY", s.weatherOffsetY)
+            .put("weatherRefreshMin", s.weatherRefreshMin)
 
     /** App-wide settings: shared by every profile and stored outside them. */
-    private fun globalJson(s: Settings): JSONObject = JSONObject()
-        .put("cartoKey", s.cartoKey)
-        .put("maptilerKey", s.maptilerKey)
-        .put("openWeatherKey", s.openWeatherKey)
-        .put("googleWeatherKey", s.googleWeatherKey)
-        .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
+    private fun globalJson(s: Settings): JSONObject =
+        JSONObject()
+            .put("cartoKey", s.cartoKey)
+            .put("maptilerKey", s.maptilerKey)
+            .put("openWeatherKey", s.openWeatherKey)
+            .put("googleWeatherKey", s.googleWeatherKey)
+            .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
 
     fun export(c: Context): String {
-        val version = runCatching {
-            c.packageManager.getPackageInfo(c.packageName, 0).versionName
-        }.getOrNull() ?: "?"
+        val version =
+            runCatching {
+                c.packageManager.getPackageInfo(c.packageName, 0).versionName
+            }.getOrNull() ?: "?"
         val profiles = JSONArray()
         Prefs.profiles(c).forEach { profile ->
             profiles.put(
                 JSONObject()
                     .put("id", profile.id)
                     .put("name", profile.name)
-                    .put("settings", profileJson(Prefs.loadFor(c, profile.id)))
+                    .put("settings", profileJson(Prefs.loadFor(c, profile.id))),
             )
         }
         return JSONObject()
@@ -83,12 +86,16 @@ object ConfigIO {
             .toString(2)
     }
 
-    fun import(c: Context, text: String): ImportResult {
-        val root = try {
-            JSONObject(text)
-        } catch (e: Exception) {
-            return ImportResult(false, "Not a valid JSON file.")
-        }
+    fun import(
+        c: Context,
+        text: String,
+    ): ImportResult {
+        val root =
+            try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                return ImportResult(false, "Not a valid JSON file.")
+            }
         val current = Prefs.load(c)
         val profiles = root.optJSONArray("profiles")
         if (profiles != null) return importProfiles(c, root, profiles, current)
@@ -101,7 +108,12 @@ object ConfigIO {
         return ImportResult(true, "Imported settings. Reopen the wallpaper to apply them everywhere.")
     }
 
-    private fun importProfiles(c: Context, root: JSONObject, arr: JSONArray, current: Settings): ImportResult {
+    private fun importProfiles(
+        c: Context,
+        root: JSONObject,
+        arr: JSONArray,
+        current: Settings,
+    ): ImportResult {
         val list = mutableListOf<Prefs.Profile>()
         val settingsById = LinkedHashMap<String, Settings>()
         for (i in 0 until arr.length()) {
@@ -122,14 +134,22 @@ object ConfigIO {
     }
 
     /** Reads one settings object, keeping [current] for missing or invalid values. */
-    private fun settingsFrom(o: JSONObject, current: Settings): Settings {
-        fun <T : Enum<T>> enumOf(name: String?, values: Array<T>, fallback: T): T =
-            name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
-        fun text(key: String): String? =
-            if (o.has(key) && !o.isNull(key)) o.optString(key).takeIf { it.isNotBlank() } else null
+    private fun settingsFrom(
+        o: JSONObject,
+        current: Settings,
+    ): Settings {
+        fun <T : Enum<T>> enumOf(
+            name: String?,
+            values: Array<T>,
+            fallback: T,
+        ): T = name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
 
-        fun style(key: String, fallback: MapStyle): MapStyle =
-            enumOf(text(key), MapStyle.entries.toTypedArray(), fallback)
+        fun text(key: String): String? = if (o.has(key) && !o.isNull(key)) o.optString(key).takeIf { it.isNotBlank() } else null
+
+        fun style(
+            key: String,
+            fallback: MapStyle,
+        ): MapStyle = enumOf(text(key), MapStyle.entries.toTypedArray(), fallback)
 
         return current.copy(
             earth = o.optBoolean("earth", current.earth),
@@ -169,7 +189,8 @@ object ConfigIO {
     }
 
     /** True when the file looks like one of our exports (used only for nicer error messages). */
-    fun looksLikeOurs(text: String): Boolean = runCatching {
-        JSONObject(text).optString("app") == APP_ID
-    }.getOrDefault(false)
+    fun looksLikeOurs(text: String): Boolean =
+        runCatching {
+            JSONObject(text).optString("app") == APP_ID
+        }.getOrDefault(false)
 }

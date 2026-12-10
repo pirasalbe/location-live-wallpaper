@@ -4,8 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.pirasalbe.locationlivewallpaper.*
-import com.pirasalbe.locationlivewallpaper.data.*
+import com.pirasalbe.locationlivewallpaper.WallpaperBus
+import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.data.Background
+import com.pirasalbe.locationlivewallpaper.data.MapStyle
+import com.pirasalbe.locationlivewallpaper.data.MapTheme
+import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.StyleSelection
 
 /**
  * Minimal Tasker/automation entry point. Tasker's "Send Intent" action can target:
@@ -26,7 +31,10 @@ import com.pirasalbe.locationlivewallpaper.data.*
  *   clear_photo           true/false
  */
 class TaskerReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         if (intent.action != ACTION_SET) return
         // Photo import can take a moment; keep the broadcast alive off the main thread.
         val app = context.applicationContext
@@ -40,7 +48,10 @@ class TaskerReceiver : BroadcastReceiver() {
         }.apply { isDaemon = true }.start()
     }
 
-    private fun apply(c: Context, intent: Intent) {
+    private fun apply(
+        c: Context,
+        intent: Intent,
+    ) {
         var s = Prefs.load(c)
         val photoBefore = Background.sourceKey(c)
 
@@ -61,9 +72,10 @@ class TaskerReceiver : BroadcastReceiver() {
             intent.getStringExtra(key)?.toIntOrNull()
                 ?: runCatching { if (intent.hasExtra(key)) intent.getIntExtra(key, 0) else null }.getOrNull()
 
-        fun styleName(name: String?): MapStyle? = name?.let { n ->
-            MapStyle.entries.firstOrNull { it.name.equals(n, true) || it.label.equals(n, true) }
-        }
+        fun styleName(name: String?): MapStyle? =
+            name?.let { n ->
+                MapStyle.entries.firstOrNull { it.name.equals(n, true) || it.label.equals(n, true) }
+            }
 
         styleName(string("style", "map_style"))?.let { s = s.copy(style = it) }
         styleName(string("light_style"))?.let { s = s.copy(lightStyle = it) }
@@ -86,9 +98,10 @@ class TaskerReceiver : BroadcastReceiver() {
         if (bool("clear_photo") == true) Background.clear(c)
         val photo = string("photo", "background")
         if (photo != null) {
-            val imported = runCatching { Background.import(c, Uri.parse(photo)) }
-                .onFailure { AppLog.w("TaskerReceiver", "Could not import background photo", it) }
-                .getOrDefault(false)
+            val imported =
+                runCatching { Background.import(c, Uri.parse(photo)) }
+                    .onFailure { AppLog.w("TaskerReceiver", "Could not import background photo", it) }
+                    .getOrDefault(false)
             AppLog.d("TaskerReceiver", "Photo import from intent: ok=$imported")
             if (imported) Prefs.setTaskerPhoto(c, null)
         }

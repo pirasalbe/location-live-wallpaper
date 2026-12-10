@@ -11,7 +11,11 @@ object Net {
     private val locks = Array(16) { Any() }
 
     /** Disk-cached GET. Serves stale cache if the network fails, so refreshes cost little battery/data. */
-    fun get(c: Context, url: String, maxAgeMs: Long): File? {
+    fun get(
+        c: Context,
+        url: String,
+        maxAgeMs: Long,
+    ): File? {
         val f = File(c.cacheDir, "net/" + url.hashCode().toUInt().toString(16))
         val lock = locks[(url.hashCode() and Int.MAX_VALUE) % locks.size]
         synchronized(lock) {
@@ -31,11 +35,15 @@ object Net {
                 }
                 if (!tmp.renameTo(f)) {
                     f.delete()
-                    if (tmp.renameTo(f)) f else {
+                    if (tmp.renameTo(f)) {
+                        f
+                    } else {
                         tmp.delete()
                         f.takeIf { it.exists() }
                     }
-                } else f
+                } else {
+                    f
+                }
             } catch (_: Exception) {
                 f.takeIf { it.exists() }
             } finally {

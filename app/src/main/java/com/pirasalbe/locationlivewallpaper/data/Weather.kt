@@ -17,7 +17,8 @@ import kotlin.math.abs
  * user enters in the app.
  */
 object Weather {
-    /** Coarse condition used to choose an icon. */    enum class Condition { CLEAR, PARTLY, CLOUD, RAIN, SNOW, THUNDER, FOG }
+    /** Coarse condition used to choose an icon. */
+    enum class Condition { CLEAR, PARTLY, CLOUD, RAIN, SNOW, THUNDER, FOG }
 
     data class Data(
         val tempC: Double,
@@ -29,7 +30,9 @@ object Weather {
 
     private const val MAX_DISTANCE_DEG = 0.1
     private val exec = Executors.newSingleThreadExecutor()
+
     @Volatile private var running = false
+
     @Volatile private var lastFailure = 0L
 
     fun cached(c: Context): Data? {
@@ -49,31 +52,40 @@ object Weather {
      * wallpaper interval (weather then refreshes together with the location). Battery Saver
      * caps the result at [Prefs.BATTERY_SAVER_REFRESH_MIN], like the wallpaper refresh.
      */
-    fun refreshMinutes(s: Settings, batterySaver: Boolean): Int {
+    fun refreshMinutes(
+        s: Settings,
+        batterySaver: Boolean,
+    ): Int {
         val configured = if (s.weatherRefreshMin > 0) s.weatherRefreshMin else s.refreshMin
         return if (batterySaver) maxOf(configured, Prefs.BATTERY_SAVER_REFRESH_MIN) else configured
     }
 
     /** Starts a background fetch when the cache is old or the location moved. Never blocks. */
-    fun maybeRefresh(c: Context, fix: Fix, force: Boolean = false) {
+    fun maybeRefresh(
+        c: Context,
+        fix: Fix,
+        force: Boolean = false,
+    ) {
         val s = Prefs.load(c)
         if (!s.weatherEnabled) return
         // Same rule as the location refresh: nothing to update when the wallpaper isn't applied,
         // unless the lock-screen-only override is enabled.
         if (!LiveWallpaperService.isSet(c) && !s.refreshWithoutWallpaper) return
-        val missingKey = when (s.weatherProvider) {
-            WeatherProvider.OPEN_METEO -> false
-            WeatherProvider.OPEN_WEATHER_MAP -> s.openWeatherKey.isBlank()
-            WeatherProvider.GOOGLE -> s.googleWeatherKey.isBlank()
-        }
+        val missingKey =
+            when (s.weatherProvider) {
+                WeatherProvider.OPEN_METEO -> false
+                WeatherProvider.OPEN_WEATHER_MAP -> s.openWeatherKey.isBlank()
+                WeatherProvider.GOOGLE -> s.googleWeatherKey.isBlank()
+            }
         if (missingKey) return
         val cached = cached(c)
         // By default the weather refreshes together with the location; a non-zero
         // weatherRefreshMin gives it its own rate. Both are capped in Battery Saver.
         val maxAgeMs = refreshMinutes(s, Prefs.isBatterySaver(c)) * 60_000L
-        val fresh = cached != null &&
-            System.currentTimeMillis() - cached.time < maxAgeMs &&
-            abs(cached.lat - fix.lat) < MAX_DISTANCE_DEG && abs(cached.lon - fix.lon) < MAX_DISTANCE_DEG
+        val fresh =
+            cached != null &&
+                System.currentTimeMillis() - cached.time < maxAgeMs &&
+                abs(cached.lat - fix.lat) < MAX_DISTANCE_DEG && abs(cached.lon - fix.lon) < MAX_DISTANCE_DEG
         if (!force && fresh) return
         if (running) return
         if (!force && System.currentTimeMillis() - lastFailure < 60_000L) return
@@ -105,32 +117,40 @@ object Weather {
         }
     }
 
-    private fun fetch(provider: WeatherProvider, key: String, googleKey: String, fix: Fix): Data? {
-        val url = when (provider) {
-            WeatherProvider.OPEN_METEO ->
-                "https://api.open-meteo.com/v1/forecast?latitude=${"%.4f".format(fix.lat)}" +
-                    "&longitude=${"%.4f".format(fix.lon)}&current=temperature_2m,weather_code"
-            WeatherProvider.OPEN_WEATHER_MAP ->
-                "https://api.openweathermap.org/data/2.5/weather?lat=${"%.4f".format(fix.lat)}" +
-                    "&lon=${"%.4f".format(fix.lon)}&units=metric&appid=$key"
-            WeatherProvider.GOOGLE ->
-                "https://weather.googleapis.com/v1/currentConditions:lookup?key=$googleKey" +
-                    "&location.latitude=${"%.4f".format(fix.lat)}&location.longitude=${"%.4f".format(fix.lon)}"
-        }
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("User-Agent", "LocationLiveWallpaper")
-        }
-        val text = try {
-            if (conn.responseCode !in 200..299) {
-                AppLog.w("Weather", "HTTP ${conn.responseCode} from $provider")
-                return null
+    private fun fetch(
+        provider: WeatherProvider,
+        key: String,
+        googleKey: String,
+        fix: Fix,
+    ): Data? {
+        val url =
+            when (provider) {
+                WeatherProvider.OPEN_METEO ->
+                    "https://api.open-meteo.com/v1/forecast?latitude=${"%.4f".format(fix.lat)}" +
+                        "&longitude=${"%.4f".format(fix.lon)}&current=temperature_2m,weather_code"
+                WeatherProvider.OPEN_WEATHER_MAP ->
+                    "https://api.openweathermap.org/data/2.5/weather?lat=${"%.4f".format(fix.lat)}" +
+                        "&lon=${"%.4f".format(fix.lon)}&units=metric&appid=$key"
+                WeatherProvider.GOOGLE ->
+                    "https://weather.googleapis.com/v1/currentConditions:lookup?key=$googleKey" +
+                        "&location.latitude=${"%.4f".format(fix.lat)}&location.longitude=${"%.4f".format(fix.lon)}"
             }
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
+        val conn =
+            (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "LocationLiveWallpaper")
+            }
+        val text =
+            try {
+                if (conn.responseCode !in 200..299) {
+                    AppLog.w("Weather", "HTTP ${conn.responseCode} from $provider")
+                    return null
+                }
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
         val o = JSONObject(text)
         return when (provider) {
             WeatherProvider.OPEN_METEO -> {
@@ -170,19 +190,20 @@ object Weather {
     }
 
     /** WMO weather interpretation codes used by Open-Meteo. */
-    private fun fromWmo(code: Int): Condition = when (code) {
-        0 -> Condition.CLEAR
-        1, 2 -> Condition.PARTLY
-        3 -> Condition.CLOUD
-        45, 48 -> Condition.FOG
-        in 51..57 -> Condition.RAIN
-        in 61..67 -> Condition.RAIN
-        in 71..77 -> Condition.SNOW
-        in 80..82 -> Condition.RAIN
-        85, 86 -> Condition.SNOW
-        in 95..99 -> Condition.THUNDER
-        else -> Condition.CLOUD
-    }
+    private fun fromWmo(code: Int): Condition =
+        when (code) {
+            0 -> Condition.CLEAR
+            1, 2 -> Condition.PARTLY
+            3 -> Condition.CLOUD
+            45, 48 -> Condition.FOG
+            in 51..57 -> Condition.RAIN
+            in 61..67 -> Condition.RAIN
+            in 71..77 -> Condition.SNOW
+            in 80..82 -> Condition.RAIN
+            85, 86 -> Condition.SNOW
+            in 95..99 -> Condition.THUNDER
+            else -> Condition.CLOUD
+        }
 
     /** Google Weather condition type names (snake-case enum in the REST response). */
     private fun fromGoogle(type: String): Condition {
@@ -200,20 +221,25 @@ object Weather {
     }
 
     /** OpenWeatherMap condition ids. */
-    private fun fromOpenWeather(id: Int): Condition = when (id) {
-        in 200..232 -> Condition.THUNDER
-        in 300..321 -> Condition.RAIN
-        in 500..531 -> Condition.RAIN
-        in 600..622 -> Condition.SNOW
-        in 700..781 -> Condition.FOG
-        800 -> Condition.CLEAR
-        801, 802 -> Condition.PARTLY
-        803, 804 -> Condition.CLOUD
-        else -> Condition.CLOUD
-    }
+    private fun fromOpenWeather(id: Int): Condition =
+        when (id) {
+            in 200..232 -> Condition.THUNDER
+            in 300..321 -> Condition.RAIN
+            in 500..531 -> Condition.RAIN
+            in 600..622 -> Condition.SNOW
+            in 700..781 -> Condition.FOG
+            800 -> Condition.CLEAR
+            801, 802 -> Condition.PARTLY
+            803, 804 -> Condition.CLOUD
+            else -> Condition.CLOUD
+        }
 
-    fun formatTemp(tempC: Double, unit: TempUnit): String = when (unit) {
-        TempUnit.CELSIUS -> "${Math.round(tempC)}°"
-        TempUnit.FAHRENHEIT -> "${Math.round(tempC * 9 / 5 + 32)}°"
-    }
+    fun formatTemp(
+        tempC: Double,
+        unit: TempUnit,
+    ): String =
+        when (unit) {
+            TempUnit.CELSIUS -> "${Math.round(tempC)}°"
+            TempUnit.FAHRENHEIT -> "${Math.round(tempC * 9 / 5 + 32)}°"
+        }
 }

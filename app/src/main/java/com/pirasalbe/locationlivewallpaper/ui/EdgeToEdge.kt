@@ -5,9 +5,6 @@ import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import com.pirasalbe.locationlivewallpaper.*
-import com.pirasalbe.locationlivewallpaper.data.*
-import com.pirasalbe.locationlivewallpaper.tasker.*
 
 /**
  * Draws edge-to-edge and pads [view] by the system bars (and the keyboard). [useInsets] can turn the

@@ -15,13 +15,14 @@ import org.robolectric.Shadows.shadowOf
 /** The activity must keep launching and navigating while its pages are split up. */
 @RunWith(RobolectricTestRunner::class)
 class SettingsActivitySmokeTest {
-    private fun descendants(group: ViewGroup): Sequence<View> = sequence {
-        for (i in 0 until group.childCount) {
-            val child = group.getChildAt(i)
-            yield(child)
-            if (child is ViewGroup) yieldAll(descendants(child))
+    private fun descendants(group: ViewGroup): Sequence<View> =
+        sequence {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                yield(child)
+                if (child is ViewGroup) yieldAll(descendants(child))
+            }
         }
-    }
 
     @Test
     fun `launches and switches between the three destinations`() {

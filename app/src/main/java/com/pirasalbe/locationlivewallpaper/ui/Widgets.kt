@@ -8,7 +8,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
-import com.google.android.material.R as M
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
@@ -16,9 +15,7 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import kotlin.math.roundToInt
-import com.pirasalbe.locationlivewallpaper.*
-import com.pirasalbe.locationlivewallpaper.data.*
-import com.pirasalbe.locationlivewallpaper.tasker.*
+import com.google.android.material.R as M
 
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -34,22 +31,27 @@ fun <T> dropdownField(
     unchangedLabel: String? = null,
     onSelected: (T?) -> Unit,
 ): TextInputLayout {
-    val box = TextInputLayout(context).apply {
-        this.hint = hint
-        boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-        endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
-    }
+    val box =
+        TextInputLayout(context).apply {
+            this.hint = hint
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
+        }
     val labels = (if (unchangedLabel != null) listOf(unchangedLabel) else emptyList()) + items.map(label)
-    val auto = MaterialAutoCompleteTextView(context).apply {
-        inputType = InputType.TYPE_NULL
-        setSimpleItems(labels.toTypedArray())
-        setText(initial?.let(label) ?: unchangedLabel ?: labels.firstOrNull() ?: "", false)
-    }
+    val auto =
+        MaterialAutoCompleteTextView(context).apply {
+            inputType = InputType.TYPE_NULL
+            setSimpleItems(labels.toTypedArray())
+            setText(initial?.let(label) ?: unchangedLabel ?: labels.firstOrNull() ?: "", false)
+        }
     box.addView(auto)
     auto.setOnItemClickListener { _, _, position, _ ->
         val offset = if (unchangedLabel != null) 1 else 0
-        if (unchangedLabel != null && position == 0) onSelected(null)
-        else items.getOrNull(position - offset)?.let(onSelected)
+        if (unchangedLabel != null && position == 0) {
+            onSelected(null)
+        } else {
+            items.getOrNull(position - offset)?.let(onSelected)
+        }
     }
     return box
 }
@@ -84,33 +86,39 @@ class SliderRow(
     init {
         orientation = VERTICAL
 
-        addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, context.dp(20), 0, context.dp(4))
-            addView(TextView(context).apply {
-                text = label
-                setTextAppearance(M.style.TextAppearance_Material3_TitleMedium)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (!showInput) {
-                valueText.setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-                addView(valueText, LinearLayout.LayoutParams(-2, -2))
-            }
-            if (optional) {
-                toggle.isChecked = initial != null
-                addView(toggle, LinearLayout.LayoutParams(-2, -2))
-            }
-        })
+        addView(
+            LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, context.dp(20), 0, context.dp(4))
+                addView(
+                    TextView(context).apply {
+                        text = label
+                        setTextAppearance(M.style.TextAppearance_Material3_TitleMedium)
+                    },
+                    LinearLayout.LayoutParams(0, -2, 1f),
+                )
+                if (!showInput) {
+                    valueText.setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
+                    addView(valueText, LinearLayout.LayoutParams(-2, -2))
+                }
+                if (optional) {
+                    toggle.isChecked = initial != null
+                    addView(toggle, LinearLayout.LayoutParams(-2, -2))
+                }
+            },
+        )
 
         slider.valueFrom = from
         slider.valueTo = to
         slider.stepSize = step
         slider.value = snap(initial ?: default)
 
-        val inputBox = TextInputLayout(context).apply {
-            hint = unit
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-        }
+        val inputBox =
+            TextInputLayout(context).apply {
+                hint = unit
+                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            }
         input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         input.imeOptions = EditorInfo.IME_ACTION_DONE
         input.gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -118,22 +126,26 @@ class SliderRow(
         input.setText(format(slider.value))
         inputBox.addView(input)
 
-        addView(LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(slider, LinearLayout.LayoutParams(0, -2, 1f))
-            if (showInput) addView(inputBox, LinearLayout.LayoutParams(context.dp(96), -2).apply { marginStart = context.dp(12) })
-        })
+        addView(
+            LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(slider, LinearLayout.LayoutParams(0, -2, 1f))
+                if (showInput) addView(inputBox, LinearLayout.LayoutParams(context.dp(96), -2).apply { marginStart = context.dp(12) })
+            },
+        )
 
         slider.isEnabled = enabled()
         input.isEnabled = enabled()
         updateText()
 
-        if (optional) toggle.setOnCheckedChangeListener { _, _ ->
-            slider.isEnabled = enabled()
-            input.isEnabled = enabled()
-            updateText()
-            onChanged(value())
+        if (optional) {
+            toggle.setOnCheckedChangeListener { _, _ ->
+                slider.isEnabled = enabled()
+                input.isEnabled = enabled()
+                updateText()
+                onChanged(value())
+            }
         }
         slider.addOnChangeListener { _, value, _ ->
             if (syncing) return@addOnChangeListener
@@ -182,14 +194,19 @@ class SliderRow(
 }
 
 /** Monospace, selectable card used for intent snippets. */
-fun codeBlock(context: Context, text: String) = com.google.android.material.card.MaterialCardView(context).apply {
+fun codeBlock(
+    context: Context,
+    text: String,
+) = com.google.android.material.card.MaterialCardView(context).apply {
     radius = context.dp(12).toFloat()
     cardElevation = 0f
     setContentPadding(context.dp(12), context.dp(10), context.dp(12), context.dp(10))
-    addView(TextView(context).apply {
-        this.text = text
-        typeface = Typeface.MONOSPACE
-        setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
-        setTextIsSelectable(true)
-    })
+    addView(
+        TextView(context).apply {
+            this.text = text
+            typeface = Typeface.MONOSPACE
+            setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
+            setTextIsSelectable(true)
+        },
+    )
 }

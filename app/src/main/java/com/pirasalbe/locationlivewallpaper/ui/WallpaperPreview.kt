@@ -4,11 +4,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.ImageView
+import com.pirasalbe.locationlivewallpaper.Render
+import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.data.Loc
+import com.pirasalbe.locationlivewallpaper.data.Settings
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-import com.pirasalbe.locationlivewallpaper.*
-import com.pirasalbe.locationlivewallpaper.data.*
-import com.pirasalbe.locationlivewallpaper.tasker.*
 
 /**
  * Async wallpaper preview shared by the settings screen and the Tasker configuration screen.
@@ -54,17 +55,18 @@ class WallpaperPreview(private val imageView: ImageView) {
         val current = token.incrementAndGet()
         val fix = Loc.stored(context) ?: Loc.sample()
         exec.execute {
-            val bitmap = runCatching {
-                if (useWallpaperSize) {
-                    // Slightly larger than the view: the ImageView crops the extra edge pixels.
-                    Render.drawWallpaper(
-                        context, settings, fix, pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN,
-                        backdrop, ignoreStoredPhoto,
-                    )
-                } else {
-                    Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48), backdrop, ignoreStoredPhoto)
-                }
-            }.onFailure { AppLog.w("Preview", "Render failed", it) }.getOrNull() ?: return@execute
+            val bitmap =
+                runCatching {
+                    if (useWallpaperSize) {
+                        // Slightly larger than the view: the ImageView crops the extra edge pixels.
+                        Render.drawWallpaper(
+                            context, settings, fix, pxW + EDGE_OVERSCAN, pxH + EDGE_OVERSCAN,
+                            backdrop, ignoreStoredPhoto,
+                        )
+                    } else {
+                        Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48), backdrop, ignoreStoredPhoto)
+                    }
+                }.onFailure { AppLog.w("Preview", "Render failed", it) }.getOrNull() ?: return@execute
             main.post {
                 if (current == token.get()) imageView.setImageBitmap(bitmap)
             }

@@ -3,8 +3,6 @@ package com.pirasalbe.locationlivewallpaper.data
 import android.content.Context
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
-import org.robolectric.Shadows.shadowOf
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +10,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
 
 /**
  * Locks the storage contract: global settings live once in the root namespace, profile
@@ -29,8 +29,7 @@ class PrefsTest {
     }
 
     /** Keys added since [before], ignoring the global settings stamp every save bumps. */
-    private fun newKeys(before: Set<String>): Set<String> =
-        Prefs.sp(context).all.keys - before - "settingsStamp"
+    private fun newKeys(before: Set<String>): Set<String> = Prefs.sp(context).all.keys - before - "settingsStamp"
 
     @Test
     fun `saving a profile writes only its prefixed keys`() {

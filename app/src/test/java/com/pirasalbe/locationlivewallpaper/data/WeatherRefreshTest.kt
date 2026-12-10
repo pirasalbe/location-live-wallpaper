@@ -5,7 +5,10 @@ import org.junit.Test
 
 /** Weather follows the location interval by default; Battery Saver caps the result at 4 h. */
 class WeatherRefreshTest {
-    private fun settings(refreshMin: Int, weatherMin: Int) = Settings(
+    private fun settings(
+        refreshMin: Int,
+        weatherMin: Int,
+    ) = Settings(
         earth = false,
         style = MapStyle.VOYAGER,
         styleSelection = StyleSelection.MANUAL,

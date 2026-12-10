@@ -79,10 +79,14 @@ data class TaskerConfig(
 
 /** Fired by Tasker/Locale when the task reaches this plug-in action. */
 class TaskerFireReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         if (intent.action != TaskerPlugin.ACTION_FIRE_SETTING) return
-        val raw = intent.getBundleExtra(TaskerPlugin.EXTRA_BUNDLE)
-            ?.getString(TaskerPlugin.EXTRA_CONFIG)
+        val raw =
+            intent.getBundleExtra(TaskerPlugin.EXTRA_BUNDLE)
+                ?.getString(TaskerPlugin.EXTRA_CONFIG)
         if (raw.isNullOrBlank()) return
 
         val pending = goAsync()

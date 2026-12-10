@@ -72,11 +72,12 @@ class ConfigIOTest {
     fun `invalid values fall back to the current settings`() {
         val current = Prefs.load(context).copy(style = MapStyle.TOPO, zoom = 1.4f)
         Prefs.save(context, current)
-        val json = JSONObject()
-            .put("style", "NOT_A_STYLE")
-            .put("zoom", 99)
-            .put("overlayDetails", "NOT")
-            .toString()
+        val json =
+            JSONObject()
+                .put("style", "NOT_A_STYLE")
+                .put("zoom", 99)
+                .put("overlayDetails", "NOT")
+                .toString()
 
         val result = ConfigIO.import(context, json)
 

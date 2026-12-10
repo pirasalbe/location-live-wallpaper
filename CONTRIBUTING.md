@@ -13,16 +13,21 @@ you agree that your changes are distributed under the same license.
 
 ```bash
 ./gradlew assembleDebug assembleRelease lintDebug --no-daemon
+./gradlew ktlintCheck --no-daemon             # required formatting check
+./gradlew ktlintFormat --no-daemon            # apply the formatting
 ./gradlew testDebugUnitTest --no-daemon
-./gradlew koverHtmlReportDebug --no-daemon   # coverage report
+./gradlew koverHtmlReportDebug --no-daemon    # coverage report
 ```
+
+CI runs `ktlintCheck`, `lintDebug` and `testDebugUnitTest`, so a pull request must pass all three.
 
 Unit tests run on the JVM with Robolectric, so no emulator is required. A connected phone is only
 for manual checks - never the sole proof that a change works.
 
 ## Code style
 
-- Kotlin, 4-space indentation, the official style (`kotlin.code.style=official`).
+- Kotlin, 4-space indentation, the official style (`kotlin.code.style=official`), enforced by
+  ktlint (`./gradlew ktlintFormat` before committing).
 - Descriptive names (`canvas`, `settings`, `fix`, `width`); short names only where conventional
   (tile `x/y/z`, loop `i`).
 - Comments must describe the current code - update or delete them when behavior changes.
