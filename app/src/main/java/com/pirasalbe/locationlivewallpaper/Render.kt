@@ -48,9 +48,9 @@ import kotlin.math.sqrt
 object Render {
     /** 1 = ~1x1 … 4 = 4x4+. Drives zoom level and how much text/detail is drawn. */
     fun sizeClass(
-        wDp: Int,
-        hDp: Int,
-    ) = when (minOf(wDp, hDp)) {
+        widthDp: Int,
+        heightDp: Int,
+    ) = when (minOf(widthDp, heightDp)) {
         in 0..109 -> 1
         in 110..199 -> 2
         in 200..289 -> 3
@@ -59,67 +59,74 @@ object Render {
 
     /** Rounded preview used by settings. Bitmap size is capped for memory friendliness. */
     fun draw(
-        c: Context,
-        s: Settings,
-        f: Fix,
-        wDp: Int,
-        hDp: Int,
+        context: Context,
+        settings: Settings,
+        fix: Fix,
+        widthDp: Int,
+        heightDp: Int,
         backdrop: Bitmap? = null,
         ignoreStoredPhoto: Boolean = false,
     ): Bitmap {
-        val d = c.resources.displayMetrics.density
-        val k = minOf(1f, 640f / (maxOf(wDp, hDp) * d))
-        val u = d * k
-        val w = (wDp * u).toInt().coerceAtLeast(64)
-        val h = (hDp * u).toInt().coerceAtLeast(64)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        val r = 28 * u
-        cv.clipPath(
+        val density = context.resources.displayMetrics.density
+        val scale = minOf(1f, 640f / (maxOf(widthDp, heightDp) * density))
+        val densityUnit = density * scale
+        val width = (widthDp * densityUnit).toInt().coerceAtLeast(64)
+        val height = (heightDp * densityUnit).toInt().coerceAtLeast(64)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val cornerRadius = 28 * densityUnit
+        canvas.clipPath(
             Path().apply {
-                addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, Path.Direction.CW)
+                addRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), cornerRadius, cornerRadius, Path.Direction.CW)
             },
         )
-        paintScene(c, cv, w, h, s, f, sizeClass(wDp, hDp), u, backdrop, ignoreStoredPhoto)
-        return bmp
+        paintScene(context, canvas, width, height, settings, fix, sizeClass(widthDp, heightDp), densityUnit, backdrop, ignoreStoredPhoto)
+        return bitmap
     }
 
     /** Full-bleed wallpaper. Pixel dimensions are used as-is, so tiles stay sharp on high-density screens. */
     fun drawWallpaper(
-        c: Context,
-        s: Settings,
-        f: Fix,
-        w: Int,
-        h: Int,
+        context: Context,
+        settings: Settings,
+        fix: Fix,
+        width: Int,
+        height: Int,
         backdrop: Bitmap? = null,
         ignoreStoredPhoto: Boolean = false,
     ): Bitmap {
-        val u = c.resources.displayMetrics.density
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        paintScene(c, cv, w, h, s, f, sizeClass((w / u).toInt(), (h / u).toInt()), u, backdrop, ignoreStoredPhoto)
-        return bmp
+        val densityUnit = context.resources.displayMetrics.density
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        paintScene(
+            context, canvas, width, height, settings, fix,
+            sizeClass(
+                (width / densityUnit).toInt(),
+                (height / densityUnit).toInt(),
+            ),
+            densityUnit, backdrop, ignoreStoredPhoto,
+        )
+        return bitmap
     }
 
     private fun paintScene(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        s: Settings,
-        f: Fix,
-        cls: Int,
-        u: Float,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        settings: Settings,
+        fix: Fix,
+        sizeClass: Int,
+        densityUnit: Float,
         backdrop: Bitmap? = null,
         ignoreStoredPhoto: Boolean = false,
     ) {
-        val st = s.effectiveStyle(c)
+        val mapStyle = settings.effectiveStyle(context)
         val dark =
-            if (s.earth) {
+            if (settings.earth) {
                 true
             } else {
-                when (s.mapTheme) {
-                    MapTheme.AUTO -> st.dark
+                when (settings.mapTheme) {
+                    MapTheme.AUTO -> mapStyle.dark
                     MapTheme.LIGHT -> false
                     MapTheme.DARK -> true
                 }
@@ -127,12 +134,12 @@ object Render {
 
         // A user photo is the backdrop. Map tiles are then blended over it so streets stay visible.
         // A Tasker preview may pass its own bitmap (or suppress the stored photo) without saving it.
-        val hasPhoto = (backdrop != null || (!ignoreStoredPhoto && Background.has(c))) && (s.earth || st != MapStyle.SAT)
+        val hasPhoto = (backdrop != null || (!ignoreStoredPhoto && Background.has(context))) && (settings.earth || mapStyle != MapStyle.SAT)
         if (hasPhoto) {
             if (backdrop != null) {
-                Background.composite(cv, backdrop, w, h, s.bgDim)
+                Background.composite(canvas, backdrop, width, height, settings.bgDim)
             } else {
-                Background.draw(c, cv, w, h, s.bgDim)
+                Background.draw(context, canvas, width, height, settings.bgDim)
             }
         }
         val blend =
@@ -144,75 +151,75 @@ object Render {
                 PorterDuff.Mode.MULTIPLY
             }
 
-        if (s.earth) {
-            Globe.draw(c, cv, w, h, s, f)
+        if (settings.earth) {
+            Globe.draw(context, canvas, width, height, settings, fix)
         } else {
             MapTiles.draw(
-                c, cv, w, h, s, f, st, cls, u, dark,
+                context, canvas, width, height, settings, fix, mapStyle, sizeClass, densityUnit, dark,
                 fillBackground = !hasPhoto, blend = blend,
             )
         }
-        Overlay.draw(c, cv, w, h, u, cls, f, dark, s, st)
+        Overlay.draw(context, canvas, width, height, densityUnit, sizeClass, fix, dark, settings, mapStyle)
     }
 }
 
 object MapTiles {
     fun draw(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        s: Settings,
-        f: Fix,
-        st: MapStyle,
-        cls: Int,
-        u: Float,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        settings: Settings,
+        fix: Fix,
+        mapStyle: MapStyle,
+        sizeClass: Int,
+        densityUnit: Float,
         dark: Boolean,
         fillBackground: Boolean = true,
         blend: PorterDuff.Mode? = null,
     ) {
-        if (fillBackground) cv.drawColor(if (dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
+        if (fillBackground) canvas.drawColor(if (dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
         val z =
-            when (cls) {
+            when (sizeClass) {
                 1 -> 12
                 2 -> 14
                 else -> 15
             }
         val n = (1 shl z).toDouble()
-        val sn = sin(Math.toRadians(f.lat)).coerceIn(-0.9999, 0.9999)
-        val tx = (f.lon + 180) / 360 * n
+        val sn = sin(Math.toRadians(fix.lat)).coerceIn(-0.9999, 0.9999)
+        val tx = (fix.lon + 180) / 360 * n
         val ty = (0.5 - ln((1 + sn) / (1 - sn)) / (4 * PI)) * n
-        val tp = 256 * u // one tile = 256dp so map labels stay legible
-        val x0 = floor(tx - w / 2 / tp).toInt()
-        val x1 = floor(tx + w / 2 / tp).toInt()
-        val y0 = floor(ty - h / 2 / tp).toInt()
-        val y1 = floor(ty + h / 2 / tp).toInt()
-        val key = s.key(st.keyProvider).trim()
+        val tp = 256 * densityUnit // one tile = 256dp so map labels stay legible
+        val x0 = floor(tx - width / 2 / tp).toInt()
+        val x1 = floor(tx + width / 2 / tp).toInt()
+        val y0 = floor(ty - height / 2 / tp).toInt()
+        val y1 = floor(ty + height / 2 / tp).toInt()
+        val key = settings.key(mapStyle.keyProvider).trim()
         val pool = Executors.newFixedThreadPool(6)
         val jobs = mutableListOf<Triple<Int, Int, Future<Bitmap?>>>()
         // Styles that need a key are left as the plain background until the user supplies one.
-        if (st.keyProvider == null || key.isNotEmpty()) {
+        if (mapStyle.keyProvider == null || key.isNotEmpty()) {
             for (x in x0..x1) for (y in y0..y1) {
                 if (y < 0 || y >= n) continue
                 val url =
-                    st.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}")
+                    mapStyle.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}")
                         .replace("{y}", "$y").replace("{key}", key)
                 jobs +=
                     Triple(
                         x, y,
                         pool.submit(
                             Callable<Bitmap?> {
-                                Net.get(c, url, 7L * 24 * 3600 * 1000)?.let { BitmapFactory.decodeFile(it.path) }
+                                Net.get(context, url, 7L * 24 * 3600 * 1000)?.let { BitmapFactory.decodeFile(it.path) }
                             },
                         ),
                     )
             }
         }
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        st.duo?.let { (a, b) ->
-            fun row(g: (Int) -> Int): FloatArray {
-                val dv = (g(b) - g(a)) / 255f
-                return floatArrayOf(dv * .299f, dv * .587f, dv * .114f, 0f, g(a).toFloat())
+        mapStyle.duo?.let { (a, b) ->
+            fun row(channel: (Int) -> Int): FloatArray {
+                val dv = (channel(b) - channel(a)) / 255f
+                return floatArrayOf(dv * .299f, dv * .587f, dv * .114f, 0f, channel(a).toFloat())
             }
             paint.colorFilter =
                 ColorMatrixColorFilter(
@@ -221,169 +228,178 @@ object MapTiles {
                     ),
                 )
         }
-        // MULTIPLY lets a light basemap's white background fall away over a photo; SCREEN does the
+        // MULTIPLY lets a light basemap'settings white background fall away over a photo; SCREEN does the
         // same for dark basemaps. Satellite imagery is opaque and stays as-is.
         if (blend != null) paint.xfermode = PorterDuffXfermode(blend)
         for ((x, y, fut) in jobs) {
             val b = fut.get() ?: continue
-            val l = ((x - tx) * tp + w / 2).toFloat()
-            val t = ((y - ty) * tp + h / 2).toFloat()
-            cv.drawBitmap(b, null, RectF(l, t, l + tp, t + tp), paint)
+            val l = ((x - tx) * tp + width / 2).toFloat()
+            val t = ((y - ty) * tp + height / 2).toFloat()
+            canvas.drawBitmap(b, null, RectF(l, t, l + tp, t + tp), paint)
         }
         pool.shutdown()
     }
 }
 
 object Globe {
-    private class Tex(val px: IntArray, val w: Int, val h: Int)
+    private class Tex(val pixels: IntArray, val width: Int, val height: Int)
 
     private const val WMS =
         "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1" +
             "&STYLES=&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=2048&HEIGHT=1024&FORMAT=image/jpeg&LAYERS="
 
     private fun tex(
-        c: Context,
+        context: Context,
         url: String,
         maxAge: Long,
     ): Tex? {
-        val b = Net.get(c, url, maxAge)?.let { BitmapFactory.decodeFile(it.path) } ?: return null
-        val px = IntArray(b.width * b.height)
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        return Tex(px, b.width, b.height).also { b.recycle() }
+        val bitmap = Net.get(context, url, maxAge)?.let { BitmapFactory.decodeFile(it.path) } ?: return null
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return Tex(pixels, bitmap.width, bitmap.height).also { bitmap.recycle() }
     }
 
     /** Orthographic globe, rendered per-pixel from an equirectangular texture. Transparent "space" so it blends into the wallpaper. */
     fun draw(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        s: Settings,
-        f: Fix,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        settings: Settings,
+        fix: Fix,
     ) {
-        val base = tex(c, WMS + "BlueMarble_NextGeneration", 30L * 24 * 3600 * 1000)
+        val base = tex(context, WMS + "BlueMarble_NextGeneration", 30L * 24 * 3600 * 1000)
         val day = LocalDate.now(ZoneOffset.UTC).minusDays(1)
         // Daily true-colour satellite composite includes real clouds; black swath gaps fall back to the base map.
-        val cloud = if (s.clouds) tex(c, WMS + "MODIS_Terra_CorrectedReflectance_TrueColor&TIME=$day", 6L * 3600 * 1000) else null
-        val radius = minOf(w, h) / 2f * s.zoom * 0.92f
-        val spin = Math.toRadians(s.spin.toDouble())
-        val lam0 = Math.toRadians(f.lon) - spin
-        val phi = Math.toRadians(f.lat)
-        val phi0 = Math.toRadians((f.lat - s.tilt).coerceIn(-89.0, 89.0))
-        val sP = sin(phi0).toFloat()
-        val cP = cos(phi0).toFloat()
+        val cloud =
+            if (settings.clouds) {
+                tex(
+                    context,
+                    WMS + "MODIS_Terra_CorrectedReflectance_TrueColor&TIME=$day",
+                    6L * 3600 * 1000,
+                )
+            } else {
+                null
+            }
+        val radius = minOf(width, height) / 2f * settings.zoom * 0.92f
+        val spin = Math.toRadians(settings.spin.toDouble())
+        val lambda0 = Math.toRadians(fix.lon) - spin
+        val phi = Math.toRadians(fix.lat)
+        val phi0 = Math.toRadians((fix.lat - settings.tilt).coerceIn(-89.0, 89.0))
+        val sinPhi0 = sin(phi0).toFloat()
+        val cosPhi0 = cos(phi0).toFloat()
         // Offset the projection so the location stays centred while the globe is viewed from the side.
         val nxPin = cos(phi) * sin(spin)
         val nyPin = cos(phi0) * sin(phi) - sin(phi0) * cos(phi) * cos(spin)
-        val cx = w / 2f - radius * nxPin.toFloat()
-        val cy = h / 2f + radius * nyPin.toFloat()
-        val out = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) {
+        val cx = width / 2f - radius * nxPin.toFloat()
+        val cy = height / 2f + radius * nyPin.toFloat()
+        val out = IntArray(width * height)
+        for (y in 0 until height) for (x in 0 until width) {
             val nx = (x - cx) / radius
             val ny = (cy - y) / radius
             val r2 = nx * nx + ny * ny
             if (r2 > 1f) continue
             val z = sqrt(1f - r2)
-            val lat = asin((z * sP + ny * cP).toDouble().coerceIn(-1.0, 1.0))
-            val lon = lam0 + atan2(nx.toDouble(), (z * cP - ny * sP).toDouble())
-            var u = lon / (2 * PI) + 0.5
-            u -= floor(u)
+            val lat = asin((z * sinPhi0 + ny * cosPhi0).toDouble().coerceIn(-1.0, 1.0))
+            val lon = lambda0 + atan2(nx.toDouble(), (z * cosPhi0 - ny * sinPhi0).toDouble())
+            var texU = lon / (2 * PI) + 0.5
+            texU -= floor(texU)
             val v = (0.5 - lat / PI).coerceIn(0.0, 0.9999)
-            var p = 0xFF0B1E3F.toInt()
-            if (base != null) p = base.px[(v * base.h).toInt() * base.w + (u * base.w).toInt()]
+            var pixel = 0xFF0B1E3F.toInt()
+            if (base != null) pixel = base.pixels[(v * base.height).toInt() * base.width + (texU * base.width).toInt()]
             if (cloud != null) {
-                val q = cloud.px[(v * cloud.h).toInt() * cloud.w + (u * cloud.w).toInt()]
-                if ((q shr 16 and 255) + (q shr 8 and 255) + (q and 255) > 30) p = q
+                val q = cloud.pixels[(v * cloud.height).toInt() * cloud.width + (texU * cloud.width).toInt()]
+                if ((q shr 16 and 255) + (q shr 8 and 255) + (q and 255) > 30) pixel = q
             }
             val sh = 0.6f + 0.4f * sqrt(z) // limb darkening
-            val r = ((p shr 16 and 255) * sh).toInt()
-            val g = ((p shr 8 and 255) * sh).toInt()
-            val b = ((p and 255) * sh).toInt()
-            out[y * w + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            val r = ((pixel shr 16 and 255) * sh).toInt()
+            val g = ((pixel shr 8 and 255) * sh).toInt()
+            val b = ((pixel and 255) * sh).toInt()
+            out[y * width + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
         }
-        val bmp = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
-        cv.drawBitmap(bmp, 0f, 0f, null)
-        bmp.recycle()
+        val bitmap = Bitmap.createBitmap(out, width, height, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+        bitmap.recycle()
         val gp = Paint(Paint.ANTI_ALIAS_FLAG)
         gp.shader =
             RadialGradient(
                 cx, cy, radius * 1.08f, intArrayOf(0, 0, 0x884FC3F7.toInt(), 0),
                 floatArrayOf(0f, 0.92f, 0.955f, 1f), Shader.TileMode.CLAMP,
             )
-        cv.drawCircle(cx, cy, radius * 1.08f, gp)
+        canvas.drawCircle(cx, cy, radius * 1.08f, gp)
     }
 }
 
 object Overlay {
     fun draw(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        u: Float,
-        cls: Int,
-        f: Fix,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        densityUnit: Float,
+        sizeClass: Int,
+        fix: Fix,
         dark: Boolean,
-        s: Settings,
-        st: MapStyle,
+        settings: Settings,
+        mapStyle: MapStyle,
     ) {
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = (if (cls == 1) 6f else 8f) * u
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val cx = width / 2f
+        val cy = height / 2f
+        val pinRadius = (if (sizeClass == 1) 6f else 8f) * densityUnit
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val accent = if (dark) 0xFF8AB4F8.toInt() else 0xFF1A73E8.toInt()
-        p.color = (accent and 0xFFFFFF) or 0x44000000
-        cv.drawCircle(cx, cy, r * 2.6f, p)
-        p.color = Color.WHITE
-        cv.drawCircle(cx, cy, r + 2 * u, p)
-        p.color = accent
-        cv.drawCircle(cx, cy, r, p)
+        paint.color = (accent and 0xFFFFFF) or 0x44000000
+        canvas.drawCircle(cx, cy, pinRadius * 2.6f, paint)
+        paint.color = Color.WHITE
+        canvas.drawCircle(cx, cy, pinRadius + 2 * densityUnit, paint)
+        paint.color = accent
+        canvas.drawCircle(cx, cy, pinRadius, paint)
 
-        drawDetails(cv, w, h, u, cls, f, dark, s, st, p)
-        if (s.weatherEnabled) drawWeather(c, cv, w, h, u, dark, s, p)
+        drawDetails(canvas, width, height, densityUnit, sizeClass, fix, dark, settings, mapStyle, paint)
+        if (settings.weatherEnabled) drawWeather(context, canvas, width, height, densityUnit, dark, settings, paint)
     }
 
     private fun drawDetails(
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        u: Float,
-        cls: Int,
-        f: Fix,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        densityUnit: Float,
+        sizeClass: Int,
+        fix: Fix,
         dark: Boolean,
-        s: Settings,
-        st: MapStyle,
-        p: Paint,
+        settings: Settings,
+        mapStyle: MapStyle,
+        paint: Paint,
     ) {
-        val provider = st.keyProvider
-        val needsKey = !s.earth && provider != null && s.key(provider).isBlank()
+        val provider = mapStyle.keyProvider
+        val needsKey = !settings.earth && provider != null && settings.key(provider).isBlank()
         // A missing key is always called out, even when details are off or the screen is small.
         val showDetails =
             needsKey ||
-                when (s.overlayDetails) {
+                when (settings.overlayDetails) {
                     OverlayDetails.ALWAYS -> true
                     OverlayDetails.NEVER -> false
-                    OverlayDetails.AUTO -> cls >= 2
+                    OverlayDetails.AUTO -> sizeClass >= 2
                 }
         if (!showDetails) return
 
         val lines = mutableListOf<String>()
         if (needsKey) {
-            lines += "Add ${st.keyProvider?.label ?: "an"} API key in settings"
+            lines += "Add ${mapStyle.keyProvider?.label ?: "an"} API key in settings"
         } else {
-            if (s.overlayShowName && f.name.isNotBlank()) lines += f.name
-            if (s.overlayShowCoords) {
-                val latDir = if (f.lat >= 0) "N" else "S"
-                val lonDir = if (f.lon >= 0) "E" else "W"
-                lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(f.lat), latDir, abs(f.lon), lonDir)
+            if (settings.overlayShowName && fix.name.isNotBlank()) lines += fix.name
+            if (settings.overlayShowCoords) {
+                val latDir = if (fix.lat >= 0) "N" else "S"
+                val lonDir = if (fix.lon >= 0) "E" else "W"
+                lines += String.format(Locale.US, "%.3f°%settings  %.3f°%settings", abs(fix.lat), latDir, abs(fix.lon), lonDir)
             }
             // Time and style share one line but can be turned off independently.
             val updated =
                 buildList {
-                    if (s.overlayShowUpdated) {
-                        add("Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(f.time)))
+                    if (settings.overlayShowUpdated) {
+                        add("Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(fix.time)))
                     }
-                    if (s.overlayShowStyle) add(if (s.earth) "Earth" else st.label)
+                    if (settings.overlayShowStyle) add(if (settings.earth) "Earth" else mapStyle.label)
                 }.joinToString(" · ")
             if (updated.isNotBlank()) lines += updated
         }
@@ -391,11 +407,11 @@ object Overlay {
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
         fun style(i: Int) {
-            tp.textSize = (if (i == 0) 14f else 11f) * u
+            tp.textSize = (if (i == 0) 14f else 11f) * densityUnit
             tp.isFakeBoldText = i == 0
         }
-        val margin = 12 * u
-        val maxW = w - 2 * margin - 12 * u
+        val margin = 12 * densityUnit
+        val maxW = width - 2 * margin - 12 * densityUnit
         val shown =
             lines.mapIndexed { i, t ->
                 style(i)
@@ -406,59 +422,79 @@ object Overlay {
                 style(i)
                 tp.measureText(t)
             }
-        val lh = 17f * u
-        val boxW = (widths.max() + 24 * u).coerceAtMost(w - 2 * margin)
-        val boxH = lh * shown.size + 14 * u
-        val rect = anchored(w, h, boxW, boxH, s.overlayPosition, margin, s.overlayOffsetX * u, s.overlayOffsetY * u)
-        p.style = Paint.Style.FILL
-        p.color = boxColor(s.overlayStyle, dark)
-        cv.drawRoundRect(rect, 16 * u, 16 * u, p)
+        val lh = 17f * densityUnit
+        val boxW = (widths.max() + 24 * densityUnit).coerceAtMost(width - 2 * margin)
+        val boxH = lh * shown.size + 14 * densityUnit
+        val rect =
+            anchored(
+                width,
+                height,
+                boxW,
+                boxH,
+                settings.overlayPosition,
+                margin,
+                settings.overlayOffsetX * densityUnit,
+                settings.overlayOffsetY * densityUnit,
+            )
+        paint.style = Paint.Style.FILL
+        paint.color = boxColor(settings.overlayStyle, dark)
+        canvas.drawRoundRect(rect, 16 * densityUnit, 16 * densityUnit, paint)
         tp.color = textColor(dark)
         shown.forEachIndexed { i, txt ->
             style(i)
-            cv.drawText(txt, rect.left + 12 * u, rect.top + 7 * u + lh * (i + 0.8f), tp)
+            canvas.drawText(txt, rect.left + 12 * densityUnit, rect.top + 7 * densityUnit + lh * (i + 0.8f), tp)
         }
     }
 
     private fun drawWeather(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
-        u: Float,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        densityUnit: Float,
         dark: Boolean,
-        s: Settings,
-        p: Paint,
+        settings: Settings,
+        paint: Paint,
     ) {
-        val data = Weather.cached(c) ?: return
-        val temp = Weather.formatTemp(data.tempC, s.weatherUnit)
+        val data = Weather.cached(context) ?: return
+        val temp = Weather.formatTemp(data.tempC, settings.weatherUnit)
         val tp =
             TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 14f * u
+                textSize = 14f * densityUnit
                 isFakeBoldText = true
                 color = textColor(dark)
             }
-        val margin = 12 * u
-        val padH = 12 * u
-        val icon = 17f * u
-        val gap = 7 * u
+        val margin = 12 * densityUnit
+        val padH = 12 * densityUnit
+        val icon = 17f * densityUnit
+        val gap = 7 * densityUnit
         val textW = tp.measureText(temp)
         val boxW = padH * 2 + icon + gap + textW
-        val boxH = 30f * u
-        val rect = anchored(w, h, boxW, boxH, s.weatherPosition, margin, s.weatherOffsetX * u, s.weatherOffsetY * u)
-        p.style = Paint.Style.FILL
-        p.color = boxColor(s.overlayStyle, dark)
-        cv.drawRoundRect(rect, boxH / 2, boxH / 2, p)
+        val boxH = 30f * densityUnit
+        val rect =
+            anchored(
+                width,
+                height,
+                boxW,
+                boxH,
+                settings.weatherPosition,
+                margin,
+                settings.weatherOffsetX * densityUnit,
+                settings.weatherOffsetY * densityUnit,
+            )
+        paint.style = Paint.Style.FILL
+        paint.color = boxColor(settings.overlayStyle, dark)
+        canvas.drawRoundRect(rect, boxH / 2, boxH / 2, paint)
         val iconCx = rect.left + padH + icon / 2
         val iconCy = rect.centerY()
-        drawWeatherIcon(cv, iconCx, iconCy, icon, data.condition, tp.color, p)
-        cv.drawText(temp, iconCx + icon / 2 + gap, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
+        drawWeatherIcon(canvas, iconCx, iconCy, icon, data.condition, tp.color, paint)
+        canvas.drawText(temp, iconCx + icon / 2 + gap, rect.centerY() - (tp.descent() + tp.ascent()) / 2, tp)
     }
 
     /** Places a box at one of the six anchors, then applies the manual offset and clamps it. */
     private fun anchored(
-        w: Int,
-        h: Int,
+        width: Int,
+        height: Int,
         boxW: Float,
         boxH: Float,
         pos: OverlayPosition,
@@ -466,20 +502,20 @@ object Overlay {
         offX: Float,
         offY: Float,
     ): RectF {
-        val cx = w / 2f
+        val cx = width / 2f
         var l =
             when (pos) {
                 OverlayPosition.BOTTOM_START, OverlayPosition.TOP_START -> margin
-                OverlayPosition.BOTTOM_END, OverlayPosition.TOP_END -> w - boxW - margin
+                OverlayPosition.BOTTOM_END, OverlayPosition.TOP_END -> width - boxW - margin
                 else -> cx - boxW / 2
             }
         var t =
             when (pos) {
                 OverlayPosition.TOP_CENTER, OverlayPosition.TOP_START, OverlayPosition.TOP_END -> margin
-                else -> h - boxH - margin
+                else -> height - boxH - margin
             }
-        l = (l + offX).coerceIn(margin, (w - boxW - margin).coerceAtLeast(margin))
-        t = (t + offY).coerceIn(margin, (h - boxH - margin).coerceAtLeast(margin))
+        l = (l + offX).coerceIn(margin, (width - boxW - margin).coerceAtLeast(margin))
+        t = (t + offY).coerceIn(margin, (height - boxH - margin).coerceAtLeast(margin))
         return RectF(l, t, l + boxW, t + boxH)
     }
 
@@ -497,82 +533,99 @@ object Overlay {
 
     /** Simple vector weather glyphs drawn with canvas primitives (no bitmap assets). */
     private fun drawWeatherIcon(
-        cv: Canvas,
+        canvas: Canvas,
         cx: Float,
         cy: Float,
         size: Float,
         cond: Weather.Condition,
         color: Int,
-        p: Paint,
+        paint: Paint,
     ) {
-        p.style = Paint.Style.FILL
-        p.color = color
-        p.strokeWidth = size * 0.09f
-        val r = size * 0.2f
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        paint.strokeWidth = size * 0.09f
+        val pinRadius = size * 0.2f
 
         fun cloud(dy: Float = 0f) {
-            p.style = Paint.Style.FILL
-            cv.drawCircle(cx - r * 0.9f, cy + dy + r * 0.4f, r * 0.85f, p)
-            cv.drawCircle(cx, cy + dy, r * 1.15f, p)
-            cv.drawCircle(cx + r * 1.1f, cy + dy + r * 0.35f, r * 0.8f, p)
-            cv.drawRoundRect(RectF(cx - r * 1.7f, cy + dy + r * 0.25f, cx + r * 1.6f, cy + dy + r * 1.05f), r * 0.6f, r * 0.6f, p)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx - pinRadius * 0.9f, cy + dy + pinRadius * 0.4f, pinRadius * 0.85f, paint)
+            canvas.drawCircle(cx, cy + dy, pinRadius * 1.15f, paint)
+            canvas.drawCircle(cx + pinRadius * 1.1f, cy + dy + pinRadius * 0.35f, pinRadius * 0.8f, paint)
+            canvas.drawRoundRect(
+                RectF(cx - pinRadius * 1.7f, cy + dy + pinRadius * 0.25f, cx + pinRadius * 1.6f, cy + dy + pinRadius * 1.05f),
+                pinRadius * 0.6f,
+                pinRadius * 0.6f,
+                paint,
+            )
         }
 
         fun sun() {
-            p.style = Paint.Style.STROKE
-            cv.drawCircle(cx, cy, r, p)
-            p.style = Paint.Style.FILL
+            paint.style = Paint.Style.STROKE
+            canvas.drawCircle(cx, cy, pinRadius, paint)
+            paint.style = Paint.Style.FILL
             for (i in 0 until 8) {
                 val a = Math.toRadians(i * 45.0)
-                val x0 = cx + cos(a).toFloat() * r * 1.35f
-                val y0 = cy + sin(a).toFloat() * r * 1.35f
-                val x1 = cx + cos(a).toFloat() * r * 1.75f
-                val y1 = cy + sin(a).toFloat() * r * 1.75f
-                cv.drawLine(x0, y0, x1, y1, p)
+                val x0 = cx + cos(a).toFloat() * pinRadius * 1.35f
+                val y0 = cy + sin(a).toFloat() * pinRadius * 1.35f
+                val x1 = cx + cos(a).toFloat() * pinRadius * 1.75f
+                val y1 = cy + sin(a).toFloat() * pinRadius * 1.75f
+                canvas.drawLine(x0, y0, x1, y1, paint)
             }
         }
         when (cond) {
             Weather.Condition.CLEAR -> sun()
             Weather.Condition.PARTLY -> {
-                p.style = Paint.Style.STROKE
-                cv.drawCircle(cx - r * 0.7f, cy - r * 0.7f, r * 0.7f, p)
-                cloud(dy = r * 0.3f)
+                paint.style = Paint.Style.STROKE
+                canvas.drawCircle(cx - pinRadius * 0.7f, cy - pinRadius * 0.7f, pinRadius * 0.7f, paint)
+                cloud(dy = pinRadius * 0.3f)
             }
             Weather.Condition.CLOUD -> cloud()
             Weather.Condition.RAIN -> {
-                cloud(dy = -r * 0.3f)
-                p.style = Paint.Style.STROKE
-                for (i in -1..1) cv.drawLine(cx + i * r, cy + r * 1.3f, cx + i * r - r * 0.3f, cy + r * 2.0f, p)
+                cloud(dy = -pinRadius * 0.3f)
+                paint.style = Paint.Style.STROKE
+                for (i in -1..1) canvas.drawLine(
+                    cx + i * pinRadius,
+                    cy + pinRadius * 1.3f,
+                    cx + i * pinRadius - pinRadius * 0.3f,
+                    cy + pinRadius * 2.0f,
+                    paint,
+                )
             }
             Weather.Condition.SNOW -> {
-                cloud(dy = -r * 0.3f)
-                p.style = Paint.Style.STROKE
+                cloud(dy = -pinRadius * 0.3f)
+                paint.style = Paint.Style.STROKE
                 for (i in -1..1) {
-                    val x = cx + i * r
-                    val y = cy + r * 1.6f
-                    cv.drawLine(x - r * 0.25f, y, x + r * 0.25f, y, p)
-                    cv.drawLine(x, y - r * 0.25f, x, y + r * 0.25f, p)
+                    val x = cx + i * pinRadius
+                    val y = cy + pinRadius * 1.6f
+                    canvas.drawLine(x - pinRadius * 0.25f, y, x + pinRadius * 0.25f, y, paint)
+                    canvas.drawLine(x, y - pinRadius * 0.25f, x, y + pinRadius * 0.25f, paint)
                 }
             }
             Weather.Condition.THUNDER -> {
-                cloud(dy = -r * 0.3f)
-                p.style = Paint.Style.FILL
-                cv.drawPath(
+                cloud(dy = -pinRadius * 0.3f)
+                paint.style = Paint.Style.FILL
+                canvas.drawPath(
                     Path().apply {
-                        moveTo(cx + r * 0.2f, cy + r * 1.1f)
-                        lineTo(cx - r * 0.5f, cy + r * 2.0f)
-                        lineTo(cx + r * 0.05f, cy + r * 2.0f)
-                        lineTo(cx - r * 0.25f, cy + r * 2.7f)
-                        lineTo(cx + r * 0.7f, cy + r * 1.7f)
-                        lineTo(cx + r * 0.15f, cy + r * 1.7f)
+                        moveTo(cx + pinRadius * 0.2f, cy + pinRadius * 1.1f)
+                        lineTo(cx - pinRadius * 0.5f, cy + pinRadius * 2.0f)
+                        lineTo(cx + pinRadius * 0.05f, cy + pinRadius * 2.0f)
+                        lineTo(cx - pinRadius * 0.25f, cy + pinRadius * 2.7f)
+                        lineTo(cx + pinRadius * 0.7f, cy + pinRadius * 1.7f)
+                        lineTo(cx + pinRadius * 0.15f, cy + pinRadius * 1.7f)
                         close()
                     },
-                    p,
+                    paint,
                 )
             }
             Weather.Condition.FOG -> {
-                p.style = Paint.Style.STROKE
-                for (i in -1..1) cv.drawLine(cx - r * 1.6f, cy + i * r * 0.8f, cx + r * 1.6f, cy + i * r * 0.8f, p)
+                paint.style = Paint.Style.STROKE
+                for (i in -1..1) canvas.drawLine(
+                    cx - pinRadius * 1.6f,
+                    cy + i * pinRadius * 0.8f,
+                    cx + pinRadius * 1.6f,
+                    cy + i * pinRadius * 0.8f,
+                    paint,
+                )
             }
         }
     }

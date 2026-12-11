@@ -34,33 +34,33 @@ object Background {
 
     @Volatile private var colorsStamp = 0L
 
-    fun file(c: Context) = File(c.filesDir, "background.jpg")
+    fun file(context: Context) = File(context.filesDir, "background.jpg")
 
-    fun has(c: Context) = file(c).length() > 0
+    fun has(context: Context) = file(context).length() > 0
 
     /** Stable key that changes only when the backdrop photo itself changes. */
-    fun sourceKey(c: Context): String = if (has(c)) "photo:${file(c).lastModified()}" else "default"
+    fun sourceKey(context: Context): String = if (has(context)) "photo:${file(context).lastModified()}" else "default"
 
     /**
      * Dominant colors of the backdrop, used for Material You. Deliberately independent of the
      * map style: changing tiles/zoom/location must not recolor the system palette.
      */
     @RequiresApi(Build.VERSION_CODES.O_MR1)
-    fun colors(c: Context): WallpaperColors? {
+    fun colors(context: Context): WallpaperColors? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return null
-        val f = file(c)
-        if (!f.exists()) return null
-        val stamp = f.lastModified()
+        val photoFile = file(context)
+        if (!photoFile.exists()) return null
+        val stamp = photoFile.lastModified()
         colorsCache?.let { if (colorsStamp == stamp) return it }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, bounds)
+        BitmapFactory.decodeFile(photoFile.path, bounds)
         if (bounds.outWidth <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= 64 && bounds.outHeight / (sample * 2) >= 64) sample *= 2
         val small =
             runCatching {
-                BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                BitmapFactory.decodeFile(photoFile.path, BitmapFactory.Options().apply { inSampleSize = sample })
             }.getOrNull() ?: return null
         val colors =
             try {
@@ -78,9 +78,9 @@ object Background {
     }
 
     @Synchronized
-    fun clear(c: Context) {
-        file(c).delete()
-        Prefs.setTaskerPhoto(c, null)
+    fun clear(context: Context) {
+        file(context).delete()
+        Prefs.setTaskerPhoto(context, null)
         invalidate()
     }
 
@@ -96,10 +96,10 @@ object Background {
     /** Decodes, rotates by EXIF, downscales, and stores the photo. Returns true on success. */
     @Synchronized
     fun import(
-        c: Context,
+        context: Context,
         uri: Uri,
     ): Boolean {
-        val resolver = c.contentResolver
+        val resolver = context.contentResolver
         val mime = runCatching { resolver.getType(uri) }.getOrNull()
         AppLog.d("Background", "import: uri=$uri mime=${mime ?: "unknown"}")
 
@@ -111,12 +111,12 @@ object Background {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             // Some formats/providers cannot be probed with BitmapFactory. ImageDecoder (API 28+)
             // handles more cases (HEIF, some document providers), so try it before giving up.
-            val fallback = decodeWithImageDecoder(c, uri)
+            val fallback = decodeWithImageDecoder(context, uri)
             if (fallback == null) {
                 AppLog.w("Background", "Unreadable image (${mime ?: "unknown type"})")
                 return false
             }
-            return store(c, fallback)
+            return store(context, fallback)
         }
 
         var sample = 1
@@ -127,35 +127,35 @@ object Background {
                 resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             }.onFailure { AppLog.w("Background", "BitmapFactory decode failed", it) }.getOrNull()
         val decodedByImageDecoder = raw == null
-        if (raw == null) raw = decodeWithImageDecoder(c, uri)
+        if (raw == null) raw = decodeWithImageDecoder(context, uri)
         if (raw == null) {
             AppLog.w("Background", "Could not decode image (${mime ?: "unknown type"})")
             return false
         }
 
         // ImageDecoder already applies EXIF orientation; BitmapFactory does not.
-        val bitmap = if (decodedByImageDecoder) raw else rotate(raw, exifOrientation(c, uri))
-        return store(c, bitmap)
+        val bitmap = if (decodedByImageDecoder) raw else rotate(raw, exifOrientation(context, uri))
+        return store(context, bitmap)
     }
 
     private fun exifOrientation(
-        c: Context,
+        context: Context,
         uri: Uri,
     ): Int =
         runCatching {
-            c.contentResolver.openInputStream(uri)?.use {
+            context.contentResolver.openInputStream(uri)?.use {
                 ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             }
         }.onFailure { AppLog.d("Background", "EXIF orientation unavailable: ${it.message}") }
             .getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
     private fun decodeWithImageDecoder(
-        c: Context,
+        context: Context,
         uri: Uri,
     ): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { decoder, info, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
                 var sample = 1
                 while (max(info.size.width, info.size.height) / (sample * 2) >= MAX_SIDE) sample *= 2
                 decoder.setTargetSampleSize(sample)
@@ -165,74 +165,74 @@ object Background {
     }
 
     private fun store(
-        c: Context,
+        context: Context,
         bitmap: Bitmap,
     ): Boolean {
-        val tmp = File(c.filesDir, "background.jpg.tmp")
+        val tmp = File(context.filesDir, "background.jpg.tmp")
         val ok =
             runCatching {
                 tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
                 if (!bitmap.isRecycled) bitmap.recycle()
-                val dest = file(c)
+                val dest = file(context)
                 dest.delete()
                 tmp.renameTo(dest)
             }.onFailure { AppLog.w("Background", "Could not save photo", it) }.isSuccess
         if (!ok) tmp.delete()
         invalidate()
-        val saved = file(c).length() > 0
-        AppLog.d("Background", "import: saved=$saved (${file(c).length()} bytes)")
+        val saved = file(context).length() > 0
+        AppLog.d("Background", "import: saved=$saved (${file(context).length()} bytes)")
         return saved
     }
 
     fun draw(
-        c: Context,
-        cv: Canvas,
-        w: Int,
-        h: Int,
+        context: Context,
+        canvas: Canvas,
+        width: Int,
+        height: Int,
         dimPercent: Int,
     ) {
-        val f = file(c)
-        if (!f.exists()) return
-        val bmp = decoded(f, w, h) ?: return
-        composite(cv, bmp, w, h, dimPercent)
+        val photoFile = file(context)
+        if (!photoFile.exists()) return
+        val photo = decoded(photoFile, width, height) ?: return
+        composite(canvas, photo, width, height, dimPercent)
     }
 
-    /** Center-crops [bmp] over the canvas and dims it; also used for the in-memory backdrop of previews. */
+    /** Center-crops [photo] over the canvas and dims it; also used for the in-memory backdrop of previews. */
     fun composite(
-        cv: Canvas,
-        bmp: Bitmap,
-        w: Int,
-        h: Int,
+        canvas: Canvas,
+        photo: Bitmap,
+        width: Int,
+        height: Int,
         dimPercent: Int,
     ) {
-        val scale = max(w.toFloat() / bmp.width, h.toFloat() / bmp.height)
-        val dw = bmp.width * scale
-        val dh = bmp.height * scale
-        val left = (w - dw) / 2f
-        val top = (h - dh) / 2f
-        cv.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
+        val scale = max(width.toFloat() / photo.width, height.toFloat() / photo.height)
+        val dw = photo.width * scale
+        val dh = photo.height * scale
+        val left = (width - dw) / 2f
+        val top = (height - dh) / 2f
+        canvas.drawBitmap(photo, null, RectF(left, top, left + dw, top + dh), Paint(Paint.FILTER_BITMAP_FLAG))
         val alpha = ((dimPercent.coerceIn(0, 100) / 100f) * 255).toInt()
-        if (alpha > 0) cv.drawColor(Color.argb(alpha, 0, 0, 0))
+        if (alpha > 0) canvas.drawColor(Color.argb(alpha, 0, 0, 0))
     }
 
     @Synchronized
     private fun decoded(
-        f: File,
-        w: Int,
-        h: Int,
+        photoFile: File,
+        width: Int,
+        height: Int,
     ): Bitmap? {
-        val stamp = f.lastModified()
+        val stamp = photoFile.lastModified()
         cache?.let { if (cacheStamp == stamp) return it }
         // The old bitmap may still be in use by another draw; let the GC reclaim it.
         cache = null
-        val target = max(w, h).coerceAtLeast(1)
+        val target = max(width, height).coerceAtLeast(1)
         var sample = 1
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(f.path, opts)
+        BitmapFactory.decodeFile(photoFile.path, opts)
         while (opts.outWidth > 0 && max(opts.outWidth, opts.outHeight) / (sample * 2) >= target) sample *= 2
         val bitmap =
             BitmapFactory.decodeFile(
-                f.path,
+                photoFile.path,
                 BitmapFactory.Options().apply {
                     inSampleSize = sample
                     inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -247,24 +247,24 @@ object Background {
         src: Bitmap,
         orientation: Int,
     ): Bitmap {
-        val m = Matrix()
+        val matrix = Matrix()
         when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
             ExifInterface.ORIENTATION_TRANSPOSE -> {
-                m.postRotate(90f)
-                m.postScale(-1f, 1f)
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
             }
             ExifInterface.ORIENTATION_TRANSVERSE -> {
-                m.postRotate(270f)
-                m.postScale(-1f, 1f)
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
             }
             else -> return src
         }
-        val out = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        val out = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
         if (out !== src) src.recycle()
         return out
     }

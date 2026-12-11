@@ -45,10 +45,10 @@ class LiveWallpaperService : WallpaperService() {
 
     companion object {
         /** True when this live wallpaper is the one currently applied to the home screen. */
-        fun isSet(c: Context): Boolean =
+        fun isSet(context: Context): Boolean =
             try {
-                WallpaperManager.getInstance(c).wallpaperInfo?.component ==
-                    ComponentName(c, LiveWallpaperService::class.java)
+                WallpaperManager.getInstance(context).wallpaperInfo?.component ==
+                    ComponentName(context, LiveWallpaperService::class.java)
             } catch (_: Exception) {
                 false
             }
@@ -157,12 +157,12 @@ class LiveWallpaperService : WallpaperService() {
         override fun onSurfaceChanged(
             holder: SurfaceHolder,
             format: Int,
-            w: Int,
-            h: Int,
+            surfaceWidth: Int,
+            surfaceHeight: Int,
         ) {
-            super.onSurfaceChanged(holder, format, w, h)
-            width = w
-            height = h
+            super.onSurfaceChanged(holder, format, surfaceWidth, surfaceHeight)
+            width = surfaceWidth
+            height = surfaceHeight
             render(fresh = false)
         }
 
@@ -200,8 +200,8 @@ class LiveWallpaperService : WallpaperService() {
         private fun render(fresh: Boolean) {
             if (destroyed || width <= 0 || height <= 0) return
             val my = generation.incrementAndGet()
-            val w = width
-            val h = height
+            val surfaceWidth = width
+            val surfaceHeight = height
             val app = applicationContext
             // A fresh render is the refresh itself: anchor the cadence to wall-clock time.
             if (fresh) Prefs.setLastRefreshAt(app, System.currentTimeMillis())
@@ -218,8 +218,8 @@ class LiveWallpaperService : WallpaperService() {
                 // Weather follows the location refresh, not every redraw (style, profile, colors).
                 if (fresh) Weather.maybeRefresh(app, fix)
                 val bitmap =
-                    runCatching { Render.drawWallpaper(app, settings, fix, w, h) }
-                        .onFailure { AppLog.e("Wallpaper", "Render failed (${w}x$h)", it) }
+                    runCatching { Render.drawWallpaper(app, settings, fix, surfaceWidth, surfaceHeight) }
+                        .onFailure { AppLog.e("Wallpaper", "Render failed (${surfaceWidth}x$surfaceHeight)", it) }
                         .getOrNull() ?: return@execute
                 if (destroyed || my != generation.get()) {
                     bitmap.recycle()

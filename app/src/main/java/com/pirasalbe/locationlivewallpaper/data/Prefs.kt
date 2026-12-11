@@ -194,10 +194,10 @@ data class Settings(
         }
 
     /** Effective map style: manual always uses `style`; auto uses light/dark style based on system mode. */
-    fun effectiveStyle(c: Context): MapStyle =
+    fun effectiveStyle(context: Context): MapStyle =
         when (styleSelection) {
             StyleSelection.MANUAL -> style
-            StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(c)) darkStyle else lightStyle
+            StyleSelection.AUTO_SYSTEM -> if (Prefs.isSystemDark(context)) darkStyle else lightStyle
         }
 }
 
@@ -210,40 +210,41 @@ object Prefs {
     const val BATTERY_SAVER_REFRESH_MIN = 240
     const val BG_DIM_MAX = 80
 
-    fun sp(c: Context) = c.getSharedPreferences("p", 0)
+    fun sp(context: Context) = context.getSharedPreferences("p", 0)
 
     /**
      * Refresh interval actually used: Battery Saver caps it at once every 4 hours, while a
      * profile that already refreshes less often keeps its own longer interval.
      */
-    fun effectiveRefreshMin(c: Context): Int {
-        val configured = load(c).refreshMin
-        return if (isBatterySaver(c)) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
+    fun effectiveRefreshMin(context: Context): Int {
+        val configured = load(context).refreshMin
+        return if (isBatterySaver(context)) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
     }
 
-    fun isBatterySaver(c: Context): Boolean = (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    fun isBatterySaver(context: Context): Boolean =
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
     /** Wall-clock time of the last refresh attempt; the cadence is anchored to it. */
-    fun lastRefreshAt(c: Context): Long = sp(c).getLong("lastRefreshAt", 0L)
+    fun lastRefreshAt(context: Context): Long = sp(context).getLong("lastRefreshAt", 0L)
 
     fun setLastRefreshAt(
-        c: Context,
+        context: Context,
         time: Long,
     ) {
-        sp(c).edit().putLong("lastRefreshAt", time).apply()
+        sp(context).edit().putLong("lastRefreshAt", time).apply()
     }
 
     /** Epoch millis of the next due refresh (0 = never refreshed). */
-    fun nextRefreshAt(c: Context): Long {
-        val last = lastRefreshAt(c)
-        return if (last <= 0) 0 else last + effectiveRefreshMin(c) * 60_000L
+    fun nextRefreshAt(context: Context): Long {
+        val last = lastRefreshAt(context)
+        return if (last <= 0) 0 else last + effectiveRefreshMin(context) * 60_000L
     }
 
-    fun isSystemDark(c: Context): Boolean =
-        (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    fun isSystemDark(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** Bumped on every save; the wallpaper engine uses it to notice changes made off-screen. */
-    fun stamp(c: Context): Long = sp(c).getLong("settingsStamp", 0)
+    fun stamp(context: Context): Long = sp(context).getLong("settingsStamp", 0)
 
     // ------------------------------------------------------------------ profiles
 
@@ -264,34 +265,34 @@ object Prefs {
     /** The default profile keeps the historical unprefixed keys, so existing installs migrate. */
     private fun prefix(id: String) = if (id == DEFAULT_PROFILE_ID) "" else "p_${id}_"
 
-    fun profiles(c: Context): List<Profile> {
-        val raw = sp(c).getString("profiles", null) ?: return migrateProfile(c)
+    fun profiles(context: Context): List<Profile> {
+        val raw = sp(context).getString("profiles", null) ?: return migrateProfile(context)
         val parsed =
             runCatching {
                 val arr = JSONArray(raw)
                 (0 until arr.length()).map { i ->
-                    val o = arr.getJSONObject(i)
+                    val entry = arr.getJSONObject(i)
                     Profile(
-                        id = o.getString("id"),
-                        name = o.getString("name"),
-                        photoUri = o.optString("photoUri", "").takeIf { it.isNotBlank() },
-                        photoOwned = o.optBoolean("photoOwned", false),
+                        id = entry.getString("id"),
+                        name = entry.getString("name"),
+                        photoUri = entry.optString("photoUri", "").takeIf { it.isNotBlank() },
+                        photoOwned = entry.optBoolean("photoOwned", false),
                     )
                 }
             }.getOrNull()
-        return if (parsed.isNullOrEmpty()) migrateProfile(c) else parsed
+        return if (parsed.isNullOrEmpty()) migrateProfile(context) else parsed
     }
 
-    private fun migrateProfile(c: Context): List<Profile> {
-        val owned = File(c.filesDir, "background.jpg").length() > 0
+    private fun migrateProfile(context: Context): List<Profile> {
+        val owned = File(context.filesDir, "background.jpg").length() > 0
         val profile = Profile(DEFAULT_PROFILE_ID, "Default", photoOwned = owned)
-        writeProfiles(c, listOf(profile))
-        sp(c).edit().putString("activeProfile", DEFAULT_PROFILE_ID).apply()
+        writeProfiles(context, listOf(profile))
+        sp(context).edit().putString("activeProfile", DEFAULT_PROFILE_ID).apply()
         return listOf(profile)
     }
 
     private fun writeProfiles(
-        c: Context,
+        context: Context,
         list: List<Profile>,
     ) {
         val arr = JSONArray()
@@ -304,35 +305,35 @@ object Prefs {
                     .put("photoOwned", prof.photoOwned),
             )
         }
-        sp(c).edit().putString("profiles", arr.toString()).apply()
+        sp(context).edit().putString("profiles", arr.toString()).apply()
     }
 
-    fun activeProfileId(c: Context): String {
-        val list = profiles(c)
-        val id = sp(c).getString("activeProfile", null)
+    fun activeProfileId(context: Context): String {
+        val list = profiles(context)
+        val id = sp(context).getString("activeProfile", null)
         return if (id != null && list.any { it.id == id }) id else list.first().id
     }
 
-    fun activeProfile(c: Context): Profile = profiles(c).first { it.id == activeProfileId(c) }
+    fun activeProfile(context: Context): Profile = profiles(context).first { it.id == activeProfileId(context) }
 
     fun setActiveProfile(
-        c: Context,
+        context: Context,
         id: String,
     ) {
-        if (profiles(c).none { it.id == id }) return
+        if (profiles(context).none { it.id == id }) return
         // The stamp makes open screens and the wallpaper reload the newly active profile instead
         // of keeping (and later saving) the previous one's values.
-        sp(c).edit()
+        sp(context).edit()
             .putString("activeProfile", id)
-            .putLong("settingsStamp", stamp(c) + 1)
+            .putLong("settingsStamp", stamp(context) + 1)
             .apply()
     }
 
     fun updateProfile(
-        c: Context,
+        context: Context,
         updated: Profile,
     ) {
-        writeProfiles(c, profiles(c).map { if (it.id == updated.id) updated else it })
+        writeProfiles(context, profiles(context).map { if (it.id == updated.id) updated else it })
     }
 
     /**
@@ -340,41 +341,41 @@ object Prefs {
      * storage is this profile's photo; it is only true for the profile that is active.
      */
     fun setProfilePhoto(
-        c: Context,
+        context: Context,
         id: String,
         uri: String?,
         owned: Boolean = false,
     ) {
-        val prof = profiles(c).firstOrNull { it.id == id } ?: return
-        updateProfile(c, prof.copy(photoUri = uri, photoOwned = owned && uri != null))
+        val prof = profiles(context).firstOrNull { it.id == id } ?: return
+        updateProfile(context, prof.copy(photoUri = uri, photoOwned = owned && uri != null))
     }
 
     /** Makes [id] the only profile that owns the stored backdrop. */
     fun ownPhoto(
-        c: Context,
+        context: Context,
         id: String,
     ) {
-        writeProfiles(c, profiles(c).map { it.copy(photoOwned = it.id == id) })
+        writeProfiles(context, profiles(context).map { it.copy(photoOwned = it.id == id) })
     }
 
     fun createProfile(
-        c: Context,
+        context: Context,
         name: String,
     ): Profile {
-        val list = profiles(c).toMutableList()
+        val list = profiles(context).toMutableList()
         val prof = Profile("p" + System.currentTimeMillis().toString(36), uniqueName(list, name))
         // Start from the current profile so the new one is immediately usable.
-        saveFor(c, prof.id, load(c))
+        saveFor(context, prof.id, load(context))
         list.add(prof)
-        writeProfiles(c, list)
+        writeProfiles(context, list)
         return prof
     }
 
     fun duplicateProfile(
-        c: Context,
+        context: Context,
         id: String,
     ): Profile? {
-        val list = profiles(c).toMutableList()
+        val list = profiles(context).toMutableList()
         val src = list.firstOrNull { it.id == id } ?: return null
         val copy =
             Profile(
@@ -383,44 +384,44 @@ object Prefs {
                 photoUri = src.photoUri,
                 photoOwned = src.photoOwned,
             )
-        saveFor(c, copy.id, loadFor(c, id))
+        saveFor(context, copy.id, loadFor(context, id))
         list.add(copy)
-        writeProfiles(c, list)
+        writeProfiles(context, list)
         return copy
     }
 
     fun renameProfile(
-        c: Context,
+        context: Context,
         id: String,
         name: String,
     ) {
-        val list = profiles(c)
+        val list = profiles(context)
         val prof = list.firstOrNull { it.id == id } ?: return
-        updateProfile(c, prof.copy(name = uniqueName(list.filter { it.id != id }, name.trim().ifBlank { prof.name })))
+        updateProfile(context, prof.copy(name = uniqueName(list.filter { it.id != id }, name.trim().ifBlank { prof.name })))
     }
 
     fun deleteProfile(
-        c: Context,
+        context: Context,
         id: String,
     ): Boolean {
-        val list = profiles(c)
+        val list = profiles(context)
         if (list.size <= 1) return false
         val prof = list.firstOrNull { it.id == id } ?: return false
         val remaining = list.filter { it.id != id }
-        writeProfiles(c, remaining)
-        if (id == activeProfileId(c)) setActiveProfile(c, remaining.first().id)
+        writeProfiles(context, remaining)
+        if (id == activeProfileId(context)) setActiveProfile(context, remaining.first().id)
         // Remove this profile's stored settings; global keys stay.
         val pre = prefix(id)
         if (pre.isNotEmpty()) {
-            val e = sp(c).edit()
-            sp(c).all.keys.filter { it.startsWith(pre) }.forEach { e.remove(it) }
-            e.apply()
+            val editor = sp(context).edit()
+            sp(context).all.keys.filter { it.startsWith(pre) }.forEach { editor.remove(it) }
+            editor.apply()
         }
         // Release the photo permission only when no other profile still points at it.
         val uri = prof.photoUri
         if (uri != null && remaining.none { it.photoUri == uri }) {
             runCatching {
-                c.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
         return true
@@ -428,16 +429,16 @@ object Prefs {
 
     /** Replaces the whole profile list (used by configuration import). */
     fun replaceProfiles(
-        c: Context,
+        context: Context,
         list: List<Profile>,
         activeId: String?,
     ) {
         if (list.isEmpty()) return
-        val e = sp(c).edit()
-        sp(c).all.keys.filter { it.startsWith("p_") }.forEach { e.remove(it) }
-        e.apply()
-        writeProfiles(c, list)
-        setActiveProfile(c, activeId ?: list.first().id)
+        val editor = sp(context).edit()
+        sp(context).all.keys.filter { it.startsWith("p_") }.forEach { editor.remove(it) }
+        editor.apply()
+        writeProfiles(context, list)
+        setActiveProfile(context, activeId ?: list.first().id)
     }
 
     private fun uniqueName(
@@ -453,35 +454,35 @@ object Prefs {
 
     // ------------------------------------------------------------------ settings
 
-    fun load(c: Context): Settings = loadFor(c, activeProfileId(c))
+    fun load(context: Context): Settings = loadFor(context, activeProfileId(context))
 
     /** Reads one profile: its own fields, plus the global ones from the root namespace. */
     fun loadFor(
-        c: Context,
+        context: Context,
         profileId: String,
     ): Settings {
-        val p = sp(c)
-        var s = SettingsFields.seed()
-        SettingsFields.PROFILE.forEach { s = it.readInto(s, p, prefix(profileId)) }
-        SettingsFields.GLOBAL.forEach { s = it.readInto(s, p, "") }
-        return s
+        val prefs = sp(context)
+        var settings = SettingsFields.seed()
+        SettingsFields.PROFILE.forEach { settings = it.readInto(settings, prefs, prefix(profileId)) }
+        SettingsFields.GLOBAL.forEach { settings = it.readInto(settings, prefs, "") }
+        return settings
     }
 
     fun save(
-        c: Context,
-        s: Settings,
-    ) = saveFor(c, activeProfileId(c), s)
+        context: Context,
+        settings: Settings,
+    ) = saveFor(context, activeProfileId(context), settings)
 
     /** Writes one profile. Global settings are written by [saveGlobals]. */
     fun saveFor(
-        c: Context,
+        context: Context,
         profileId: String,
-        s: Settings,
+        settings: Settings,
     ) {
-        val e = sp(c).edit()
+        val editor = sp(context).edit()
         val pre = prefix(profileId)
-        SettingsFields.PROFILE.forEach { it.writeFrom(s, e, pre) }
-        e.putLong("settingsStamp", stamp(c) + 1).apply()
+        SettingsFields.PROFILE.forEach { it.writeFrom(settings, editor, pre) }
+        editor.putLong("settingsStamp", stamp(context) + 1).apply()
     }
 
     /**
@@ -489,33 +490,33 @@ object Prefs {
      * They are shared by every profile and are never stored inside one.
      */
     fun saveGlobals(
-        c: Context,
-        s: Settings,
+        context: Context,
+        settings: Settings,
     ) {
-        val e = sp(c).edit()
-        SettingsFields.GLOBAL.forEach { it.writeFrom(s, e, "") }
-        e.putLong("settingsStamp", stamp(c) + 1).apply()
+        val editor = sp(context).edit()
+        SettingsFields.GLOBAL.forEach { it.writeFrom(settings, editor, "") }
+        editor.putLong("settingsStamp", stamp(context) + 1).apply()
     }
 
     /** Verbose logging switch (Advanced tab). Warnings and errors are always recorded. */
-    fun debug(c: Context): Boolean = sp(c).getBoolean("debug", false)
+    fun debug(context: Context): Boolean = sp(context).getBoolean("debug", false)
 
     fun setDebug(
-        c: Context,
+        context: Context,
         enabled: Boolean,
     ) {
-        sp(c).edit().putBoolean("debug", enabled).apply()
+        sp(context).edit().putBoolean("debug", enabled).apply()
         AppLog.setDebugEnabled(enabled)
     }
 
     /** URI of the last photo applied by a Tasker action, used to avoid re-importing it every run. */
-    fun taskerPhoto(c: Context): String? = sp(c).getString("taskerPhoto", null)
+    fun taskerPhoto(context: Context): String? = sp(context).getString("taskerPhoto", null)
 
     fun setTaskerPhoto(
-        c: Context,
+        context: Context,
         uri: String?,
     ) {
-        sp(c).edit().apply {
+        sp(context).edit().apply {
             if (uri == null) remove("taskerPhoto") else putString("taskerPhoto", uri)
         }.apply()
     }

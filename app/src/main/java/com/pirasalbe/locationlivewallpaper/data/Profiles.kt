@@ -15,32 +15,32 @@ object Profiles {
      * A pointer that can no longer be read keeps the current backdrop and is only logged.
      */
     fun activate(
-        c: Context,
+        context: Context,
         id: String,
     ): Boolean {
         val profile =
-            Prefs.profiles(c).firstOrNull { it.id == id } ?: run {
+            Prefs.profiles(context).firstOrNull { it.id == id } ?: run {
                 AppLog.w("Profiles", "activate: unknown profile id $id")
                 return false
             }
         AppLog.d("Profiles", "activate: '${profile.name}' (${profile.id}) photo=${profile.photoUri ?: "none"}")
-        Prefs.setActiveProfile(c, id)
+        Prefs.setActiveProfile(context, id)
         val uri = profile.photoUri
         if (uri != null) {
             val ok =
-                runCatching { Background.import(c, Uri.parse(uri)) }
+                runCatching { Background.import(context, Uri.parse(uri)) }
                     .onFailure { AppLog.w("Profiles", "activate: photo import failed for '${profile.name}'", it) }
                     .getOrDefault(false)
             if (ok) {
                 // The backdrop can belong to one profile at a time.
-                Prefs.ownPhoto(c, profile.id)
+                Prefs.ownPhoto(context, profile.id)
                 AppLog.d("Profiles", "activate: photo loaded for '${profile.name}'")
             } else {
                 AppLog.w("Profiles", "Could not load the photo for profile ${profile.name}")
             }
         } else if (!profile.photoOwned) {
             AppLog.d("Profiles", "activate: no photo, clearing backdrop")
-            Background.clear(c)
+            Background.clear(context)
         }
         WallpaperBus.colorsChanged?.invoke()
         // A profile switch only changes how the wallpaper looks: redraw with the current fix

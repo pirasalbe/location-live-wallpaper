@@ -8,6 +8,7 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 ### Changed
 - Weather providers are separate classes behind a common interface; the selected provider is
   still stored per profile (internal, no visible change).
+- Clearer variable and parameter names across the code base (internal, no visible change).
 
 ### Removed
 - The one-time migration of the old single MapTiler `apiKey` (the only device has been updated).

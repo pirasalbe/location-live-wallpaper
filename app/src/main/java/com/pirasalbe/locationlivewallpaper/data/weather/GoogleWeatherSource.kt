@@ -28,15 +28,15 @@ object GoogleWeatherSource : WeatherSource {
 
     /** Google Weather condition type names (snake-case enum in the REST response). */
     private fun fromGoogle(type: String): Weather.Condition {
-        val t = type.uppercase()
+        val upper = type.uppercase()
         return when {
-            t.contains("THUNDER") -> Weather.Condition.THUNDER
-            t.contains("SNOW") || t.contains("SLEET") || t.contains("HAIL") || t.contains("ICE") -> Weather.Condition.SNOW
-            t.contains("RAIN") || t.contains("SHOWER") || t.contains("DRIZZLE") -> Weather.Condition.RAIN
-            t.contains("FOG") || t.contains("HAZE") || t.contains("MIST") -> Weather.Condition.FOG
-            t.contains("PARTLY") || t.contains("MOSTLY_CLEAR") -> Weather.Condition.PARTLY
-            t.contains("CLOUD") -> Weather.Condition.CLOUD
-            t.contains("CLEAR") || t.contains("SUN") -> Weather.Condition.CLEAR
+            upper.contains("THUNDER") -> Weather.Condition.THUNDER
+            upper.contains("SNOW") || upper.contains("SLEET") || upper.contains("HAIL") || upper.contains("ICE") -> Weather.Condition.SNOW
+            upper.contains("RAIN") || upper.contains("SHOWER") || upper.contains("DRIZZLE") -> Weather.Condition.RAIN
+            upper.contains("FOG") || upper.contains("HAZE") || upper.contains("MIST") -> Weather.Condition.FOG
+            upper.contains("PARTLY") || upper.contains("MOSTLY_CLEAR") -> Weather.Condition.PARTLY
+            upper.contains("CLOUD") -> Weather.Condition.CLOUD
+            upper.contains("CLEAR") || upper.contains("SUN") -> Weather.Condition.CLEAR
             else -> Weather.Condition.CLOUD
         }
     }

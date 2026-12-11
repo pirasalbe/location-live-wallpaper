@@ -41,15 +41,15 @@ object Weather {
 
     @Volatile private var lastFailure = 0L
 
-    fun cached(c: Context): Data? {
-        val p = Prefs.sp(c)
-        if (!p.contains("weatherTime")) return null
+    fun cached(context: Context): Data? {
+        val prefs = Prefs.sp(context)
+        if (!prefs.contains("weatherTime")) return null
         return Data(
-            tempC = p.getFloat("weatherTemp", 0f).toDouble(),
-            condition = Condition.entries[p.getInt("weatherCondition", 0).coerceIn(0, Condition.entries.size - 1)],
-            time = p.getLong("weatherTime", 0L),
-            lat = p.getFloat("weatherLat", 0f).toDouble(),
-            lon = p.getFloat("weatherLon", 0f).toDouble(),
+            tempC = prefs.getFloat("weatherTemp", 0f).toDouble(),
+            condition = Condition.entries[prefs.getInt("weatherCondition", 0).coerceIn(0, Condition.entries.size - 1)],
+            time = prefs.getLong("weatherTime", 0L),
+            lat = prefs.getFloat("weatherLat", 0f).toDouble(),
+            lon = prefs.getFloat("weatherLon", 0f).toDouble(),
         )
     }
 
@@ -85,29 +85,29 @@ object Weather {
 
     /** Starts a background fetch when the cache is old or the location moved. Never blocks. */
     fun maybeRefresh(
-        c: Context,
+        context: Context,
         fix: Fix,
         force: Boolean = false,
     ) {
-        val s = Prefs.load(c)
-        if (!s.weatherEnabled) return
+        val settings = Prefs.load(context)
+        if (!settings.weatherEnabled) return
         // Same rule as the location refresh: nothing to update when the wallpaper isn't applied,
         // unless the lock-screen-only override is enabled.
-        if (!LiveWallpaperService.isSet(c) && !s.refreshWithoutWallpaper) return
-        val keys = WeatherKeys(s.openWeatherKey, s.googleWeatherKey)
-        if (!weatherSource(s.weatherProvider).hasKey(keys)) return
-        val cached = cached(c)
+        if (!LiveWallpaperService.isSet(context) && !settings.refreshWithoutWallpaper) return
+        val keys = WeatherKeys(settings.openWeatherKey, settings.googleWeatherKey)
+        if (!weatherSource(settings.weatherProvider).hasKey(keys)) return
+        val cached = cached(context)
         // By default the weather refreshes together with the location; a non-zero
         // weatherRefreshMin gives it its own rate. Both are capped in Battery Saver.
         val now = System.currentTimeMillis()
-        if (!force && isFresh(s, cached, fix, now, Prefs.isBatterySaver(c))) return
+        if (!force && isFresh(settings, cached, fix, now, Prefs.isBatterySaver(context))) return
         if (running) return
         if (!force && now - lastFailure < 60_000L) return
         running = true
-        val app = c.applicationContext
+        val app = context.applicationContext
         exec.execute {
             try {
-                val data = fetch(s.weatherProvider, keys, fix)
+                val data = fetch(settings.weatherProvider, keys, fix)
                 if (data != null) {
                     Prefs.sp(app).edit()
                         .putFloat("weatherTemp", data.tempC.toFloat())

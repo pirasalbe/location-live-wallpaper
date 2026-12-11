@@ -31,11 +31,11 @@ data class TaskerConfig(
     val refreshLocation: Boolean = false,
 ) {
     fun toJson(): String {
-        val o = JSONObject()
-        profileId?.let { o.put("profile", it) }
-        profileName?.let { o.put("profileName", it) }
-        if (refreshLocation) o.put("refresh", true)
-        return o.toString()
+        val json = JSONObject()
+        profileId?.let { json.put("profile", it) }
+        profileName?.let { json.put("profileName", it) }
+        if (refreshLocation) json.put("refresh", true)
+        return json.toString()
     }
 
     fun blurb(): String {
@@ -45,15 +45,15 @@ data class TaskerConfig(
         return if (parts.isEmpty()) "No changes" else parts.joinToString(" · ")
     }
 
-    fun apply(c: Context) {
+    fun apply(context: Context) {
         // No point in fetching a fix when the wallpaper is not even applied. Lock-screen-only
         // setups aren't detected by WallpaperManager, so the user can override this in settings.
-        val canRefresh = LiveWallpaperService.isSet(c) || Prefs.load(c).refreshWithoutWallpaper
-        if (refreshLocation && canRefresh) Loc.get(c, true)
+        val canRefresh = LiveWallpaperService.isSet(context) || Prefs.load(context).refreshWithoutWallpaper
+        if (refreshLocation && canRefresh) Loc.get(context, true)
         val id = profileId
         if (id != null) {
             // Activation loads the profile's photo and asks the wallpaper to redraw.
-            if (!Profiles.activate(c, id)) {
+            if (!Profiles.activate(context, id)) {
                 Log.w("TaskerPlugin", "Unknown profile $id")
                 WallpaperBus.request()
             }
@@ -66,11 +66,11 @@ data class TaskerConfig(
         fun fromJson(text: String?): TaskerConfig {
             if (text.isNullOrBlank()) return TaskerConfig()
             return runCatching {
-                val o = JSONObject(text)
+                val json = JSONObject(text)
                 TaskerConfig(
-                    profileId = o.optString("profile", "").takeIf { it.isNotBlank() },
-                    profileName = o.optString("profileName", "").takeIf { it.isNotBlank() },
-                    refreshLocation = o.optBoolean("refresh", false),
+                    profileId = json.optString("profile", "").takeIf { it.isNotBlank() },
+                    profileName = json.optString("profileName", "").takeIf { it.isNotBlank() },
+                    refreshLocation = json.optBoolean("refresh", false),
                 )
             }.getOrDefault(TaskerConfig())
         }

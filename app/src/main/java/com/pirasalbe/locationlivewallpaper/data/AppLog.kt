@@ -27,9 +27,9 @@ object AppLog {
     @Volatile private var debugEnabled = false
     private var crashHandlerInstalled = false
 
-    fun init(c: Context) {
-        file = File(c.filesDir, "logs.txt")
-        debugEnabled = Prefs.debug(c)
+    fun init(context: Context) {
+        file = File(context.filesDir, "logs.txt")
+        debugEnabled = Prefs.debug(context)
         if (crashHandlerInstalled) return
         crashHandlerInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -92,50 +92,50 @@ object AppLog {
             "W" -> Log.w(TAG, line)
             else -> Log.e(TAG, line)
         }
-        val f = file ?: return
+        val logFile = file ?: return
         synchronized(lock) {
             runCatching {
-                if (f.length() > MAX_FILE_BYTES) {
+                if (logFile.length() > MAX_FILE_BYTES) {
                     // Keep the newest part so long-running sessions stay bounded.
-                    val kept = f.readText().takeLast(KEEP_ON_TRIM)
-                    f.writeText(kept.substringAfter('\n', kept))
+                    val kept = logFile.readText().takeLast(KEEP_ON_TRIM)
+                    logFile.writeText(kept.substringAfter('\n', kept))
                 }
-                f.appendText(line + "\n")
+                logFile.appendText(line + "\n")
             }
         }
     }
 
     /** Human-readable report for export. Never includes API keys. */
-    fun export(c: Context): String {
+    fun export(context: Context): String {
         val version =
             runCatching {
                 @Suppress("DEPRECATION")
-                c.packageManager.getPackageInfo(c.packageName, 0).versionName
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull() ?: "?"
-        val s = Prefs.load(c)
-        val active = Prefs.activeProfile(c)
+        val settings = Prefs.load(context)
+        val active = Prefs.activeProfile(context)
         val header =
             buildString {
                 appendLine("Location Live Wallpaper logs")
                 appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
                 appendLine(
                     "App: $version (${
-                        c.packageName
+                        context.packageName
                     })",
                 )
                 appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Debug logging: ${if (debugEnabled) "on" else "off"}")
-                appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(c).size}")
+                appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(context).size}")
                 appendLine(
-                    "Settings: earth=${s.earth}, style=${s.style.name}, styleMode=${s.styleSelection.name}, " +
-                        "light=${s.lightStyle.name}, dark=${s.darkStyle.name}, theme=${s.mapTheme.name}",
+                    "Settings: earth=${settings.earth}, style=${settings.style.name}, styleMode=${settings.styleSelection.name}, " +
+                        "light=${settings.lightStyle.name}, dark=${settings.darkStyle.name}, theme=${settings.mapTheme.name}",
                 )
                 appendLine(
-                    "API keys: CARTO=${if (s.cartoKey.isBlank()) "not set" else "set"}, " +
-                        "MapTiler=${if (s.maptilerKey.isBlank()) "not set" else "set"}",
+                    "API keys: CARTO=${if (settings.cartoKey.isBlank()) "not set" else "set"}, " +
+                        "MapTiler=${if (settings.maptilerKey.isBlank()) "not set" else "set"}",
                 )
-                appendLine("Background photo: ${if (Background.has(c)) "set" else "none"}")
+                appendLine("Background photo: ${if (Background.has(context)) "set" else "none"}")
                 appendLine()
             }
         val logs =

@@ -1486,22 +1486,22 @@ class SettingsActivity : AppCompatActivity() {
         setPadding(0, dp(if (big) 0 else top), 0, dp(4))
     }
 
-    private fun body(t: String) =
+    private fun body(content: String) =
         TextView(this).apply {
-            text = t
+            text = content
             setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
             alpha = 0.72f
         }
 
-    private fun toggleButton(t: String) =
+    private fun toggleButton(content: String) =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = t
+            text = content
         }
 
-    private fun label(t: String) =
+    private fun label(content: String) =
         TextView(this).apply {
-            text = t
+            text = content
             setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
             setPadding(0, dp(16), 0, dp(4))
         }
