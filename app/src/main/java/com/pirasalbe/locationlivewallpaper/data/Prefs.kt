@@ -210,7 +210,7 @@ object Prefs {
     const val BATTERY_SAVER_REFRESH_MIN = 240
     const val BG_DIM_MAX = 80
 
-    fun sp(context: Context) = context.getSharedPreferences("p", 0)
+    fun store(context: Context) = context.getSharedPreferences("p", 0)
 
     /**
      * Refresh interval actually used: Battery Saver caps it at once every 4 hours, while a
@@ -225,13 +225,13 @@ object Prefs {
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
     /** Wall-clock time of the last refresh attempt; the cadence is anchored to it. */
-    fun lastRefreshAt(context: Context): Long = sp(context).getLong("lastRefreshAt", 0L)
+    fun lastRefreshAt(context: Context): Long = store(context).getLong("lastRefreshAt", 0L)
 
     fun setLastRefreshAt(
         context: Context,
         time: Long,
     ) {
-        sp(context).edit().putLong("lastRefreshAt", time).apply()
+        store(context).edit().putLong("lastRefreshAt", time).apply()
     }
 
     /** Epoch millis of the next due refresh (0 = never refreshed). */
@@ -244,7 +244,7 @@ object Prefs {
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** Bumped on every save; the wallpaper engine uses it to notice changes made off-screen. */
-    fun stamp(context: Context): Long = sp(context).getLong("settingsStamp", 0)
+    fun stamp(context: Context): Long = store(context).getLong("settingsStamp", 0)
 
     // ------------------------------------------------------------------ profiles
 
@@ -266,7 +266,7 @@ object Prefs {
     private fun prefix(id: String) = if (id == DEFAULT_PROFILE_ID) "" else "p_${id}_"
 
     fun profiles(context: Context): List<Profile> {
-        val rawProfiles = sp(context).getString("profiles", null) ?: return migrateProfile(context)
+        val rawProfiles = store(context).getString("profiles", null) ?: return migrateProfile(context)
         val parsed =
             runCatching {
                 val profilesJson = JSONArray(rawProfiles)
@@ -287,7 +287,7 @@ object Prefs {
         val owned = File(context.filesDir, "background.jpg").length() > 0
         val profile = Profile(DEFAULT_PROFILE_ID, "Default", photoOwned = owned)
         writeProfiles(context, listOf(profile))
-        sp(context).edit().putString("activeProfile", DEFAULT_PROFILE_ID).apply()
+        store(context).edit().putString("activeProfile", DEFAULT_PROFILE_ID).apply()
         return listOf(profile)
     }
 
@@ -305,12 +305,12 @@ object Prefs {
                     .put("photoOwned", prof.photoOwned),
             )
         }
-        sp(context).edit().putString("profiles", profilesJson.toString()).apply()
+        store(context).edit().putString("profiles", profilesJson.toString()).apply()
     }
 
     fun activeProfileId(context: Context): String {
         val list = profiles(context)
-        val id = sp(context).getString("activeProfile", null)
+        val id = store(context).getString("activeProfile", null)
         return if (id != null && list.any { it.id == id }) id else list.first().id
     }
 
@@ -323,7 +323,7 @@ object Prefs {
         if (profiles(context).none { it.id == id }) return
         // The stamp makes open screens and the wallpaper reload the newly active profile instead
         // of keeping (and later saving) the previous one's values.
-        sp(context).edit()
+        store(context).edit()
             .putString("activeProfile", id)
             .putLong("settingsStamp", stamp(context) + 1)
             .apply()
@@ -413,8 +413,8 @@ object Prefs {
         // Remove this profile's stored settings; global keys stay.
         val keyPrefix = prefix(id)
         if (keyPrefix.isNotEmpty()) {
-            val editor = sp(context).edit()
-            sp(context).all.keys.filter { it.startsWith(keyPrefix) }.forEach { editor.remove(it) }
+            val editor = store(context).edit()
+            store(context).all.keys.filter { it.startsWith(keyPrefix) }.forEach { editor.remove(it) }
             editor.apply()
         }
         // Release the photo permission only when no other profile still points at it.
@@ -434,8 +434,8 @@ object Prefs {
         activeId: String?,
     ) {
         if (list.isEmpty()) return
-        val editor = sp(context).edit()
-        sp(context).all.keys.filter { it.startsWith("p_") }.forEach { editor.remove(it) }
+        val editor = store(context).edit()
+        store(context).all.keys.filter { it.startsWith("p_") }.forEach { editor.remove(it) }
         editor.apply()
         writeProfiles(context, list)
         setActiveProfile(context, activeId ?: list.first().id)
@@ -461,7 +461,7 @@ object Prefs {
         context: Context,
         profileId: String,
     ): Settings {
-        val prefs = sp(context)
+        val prefs = store(context)
         var settings = SettingsFields.seed()
         SettingsFields.PROFILE.forEach { settings = it.readInto(settings, prefs, prefix(profileId)) }
         SettingsFields.GLOBAL.forEach { settings = it.readInto(settings, prefs, "") }
@@ -479,7 +479,7 @@ object Prefs {
         profileId: String,
         settings: Settings,
     ) {
-        val editor = sp(context).edit()
+        val editor = store(context).edit()
         val keyPrefix = prefix(profileId)
         SettingsFields.PROFILE.forEach { it.writeFrom(settings, editor, keyPrefix) }
         editor.putLong("settingsStamp", stamp(context) + 1).apply()
@@ -493,30 +493,30 @@ object Prefs {
         context: Context,
         settings: Settings,
     ) {
-        val editor = sp(context).edit()
+        val editor = store(context).edit()
         SettingsFields.GLOBAL.forEach { it.writeFrom(settings, editor, "") }
         editor.putLong("settingsStamp", stamp(context) + 1).apply()
     }
 
     /** Verbose logging switch (Advanced tab). Warnings and errors are always recorded. */
-    fun debug(context: Context): Boolean = sp(context).getBoolean("debug", false)
+    fun debug(context: Context): Boolean = store(context).getBoolean("debug", false)
 
     fun setDebug(
         context: Context,
         enabled: Boolean,
     ) {
-        sp(context).edit().putBoolean("debug", enabled).apply()
+        store(context).edit().putBoolean("debug", enabled).apply()
         AppLog.setDebugEnabled(enabled)
     }
 
     /** URI of the last photo applied by a Tasker action, used to avoid re-importing it every run. */
-    fun taskerPhoto(context: Context): String? = sp(context).getString("taskerPhoto", null)
+    fun taskerPhoto(context: Context): String? = store(context).getString("taskerPhoto", null)
 
     fun setTaskerPhoto(
         context: Context,
         uri: String?,
     ) {
-        sp(context).edit().apply {
+        store(context).edit().apply {
             if (uri == null) remove("taskerPhoto") else putString("taskerPhoto", uri)
         }.apply()
     }

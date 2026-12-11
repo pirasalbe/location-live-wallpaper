@@ -22,7 +22,7 @@ object Loc {
             .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
     fun stored(context: Context): Fix? {
-        val prefs = Prefs.sp(context)
+        val prefs = Prefs.store(context)
         val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: return null
         return Fix(lat, lon, prefs.getString("name", "") ?: "", prefs.getLong("t", 0))
@@ -46,7 +46,7 @@ object Loc {
         location: Location,
         previous: Fix?,
     ): Fix {
-        val prefs = Prefs.sp(context)
+        val prefs = Prefs.store(context)
         var name = prefs.getString("name", "") ?: ""
         val moved = previous == null || distance(previous.lat, previous.lon, location.latitude, location.longitude) > 300
         if (moved || name.isBlank()) geocode(context, location.latitude, location.longitude)?.let { name = it }

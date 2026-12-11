@@ -19,7 +19,7 @@ class ConfigIOTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
     }
 
     @Test
@@ -46,7 +46,7 @@ class ConfigIOTest {
         Prefs.saveFor(context, second.id, Prefs.loadFor(context, second.id).copy(zoom = 2.2f, overlayOffsetX = 30))
         val exported = ConfigIO.export(context)
 
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
         val result = ConfigIO.import(context, exported)
 
         assertTrue(result.message, result.ok)
@@ -94,7 +94,7 @@ class ConfigIOTest {
         Prefs.setActiveProfile(context, second.id)
         val exported = ConfigIO.export(context)
 
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
         assertTrue(ConfigIO.import(context, exported).ok)
 
         assertEquals(second.id, Prefs.activeProfileId(context))

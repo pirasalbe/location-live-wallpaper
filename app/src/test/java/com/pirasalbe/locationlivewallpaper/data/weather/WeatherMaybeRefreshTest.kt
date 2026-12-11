@@ -31,7 +31,7 @@ class WeatherMaybeRefreshTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
         now = 1_700_000_000_000L
         fetches = 0
         Weather.lastFailure = 0L
@@ -55,7 +55,7 @@ class WeatherMaybeRefreshTest {
     }
 
     private fun cacheReading(ageMs: Long) {
-        Prefs.sp(context).edit()
+        Prefs.store(context).edit()
             .putFloat("weatherTemp", 19f)
             .putInt("weatherCondition", 0)
             .putLong("weatherTime", now - ageMs)
@@ -76,8 +76,8 @@ class WeatherMaybeRefreshTest {
         cacheReading(2 * 60 * 60_000L)
         Weather.maybeRefresh(context, fix)
         assertEquals(1, fetches)
-        assertEquals(21f, Prefs.sp(context).getFloat("weatherTemp", 0f), 0.001f)
-        assertEquals(now, Prefs.sp(context).getLong("weatherTime", -1L))
+        assertEquals(21f, Prefs.store(context).getFloat("weatherTemp", 0f), 0.001f)
+        assertEquals(now, Prefs.store(context).getLong("weatherTime", -1L))
     }
 
     @Test

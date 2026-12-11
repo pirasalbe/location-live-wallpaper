@@ -22,39 +22,39 @@ sealed class Setting<T>(
     private val writer: (Settings, T) -> Settings,
 ) {
     internal fun readInto(
-        s: Settings,
-        p: SharedPreferences,
+        settings: Settings,
+        prefs: SharedPreferences,
         prefix: String,
-    ): Settings = writer(s, readPrefs(p, prefix))
+    ): Settings = writer(settings, readPrefs(prefs, prefix))
 
     internal fun writeFrom(
-        s: Settings,
-        e: SharedPreferences.Editor,
+        settings: Settings,
+        editor: SharedPreferences.Editor,
         prefix: String,
-    ) = writePrefs(e, prefix, reader(s))
+    ) = writePrefs(editor, prefix, reader(settings))
 
     internal fun putJson(
-        o: JSONObject,
-        s: Settings,
+        jsonObject: JSONObject,
+        settings: Settings,
     ) {
-        o.put(json, toJson(reader(s)))
+        jsonObject.put(json, toJson(reader(settings)))
     }
 
     internal fun readJson(
-        o: JSONObject,
-        s: Settings,
-    ): Settings = writer(s, fromJson(o, reader(s)))
+        jsonObject: JSONObject,
+        settings: Settings,
+    ): Settings = writer(settings, fromJson(jsonObject, reader(settings)))
 
     /** A different valid JSON value for this field, used by the round-trip tests. */
     internal abstract fun alternateJson(): Any?
 
     protected abstract fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
     ): T
 
     protected abstract fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: T,
     )
@@ -62,7 +62,7 @@ sealed class Setting<T>(
     protected abstract fun toJson(value: T): Any
 
     protected abstract fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: T,
     ): T
 }
@@ -76,24 +76,24 @@ private class BoolSetting(
     private val default: Boolean,
 ) : Setting<Boolean>(key, json, scope, get, set) {
     override fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
-    ): Boolean = p.getBoolean(prefix + key, default)
+    ): Boolean = prefs.getBoolean(prefix + key, default)
 
     override fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: Boolean,
     ) {
-        e.putBoolean(prefix + key, value)
+        editor.putBoolean(prefix + key, value)
     }
 
     override fun toJson(value: Boolean): Any = value
 
     override fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: Boolean,
-    ): Boolean = o.optBoolean(json, fallback)
+    ): Boolean = jsonObject.optBoolean(json, fallback)
 
     override fun alternateJson(): Any = !default
 }
@@ -109,24 +109,24 @@ private class IntSetting(
     private val max: Int,
 ) : Setting<Int>(key, json, scope, get, set) {
     override fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
-    ): Int = p.getInt(prefix + key, default).coerceIn(min, max)
+    ): Int = prefs.getInt(prefix + key, default).coerceIn(min, max)
 
     override fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: Int,
     ) {
-        e.putInt(prefix + key, value)
+        editor.putInt(prefix + key, value)
     }
 
     override fun toJson(value: Int): Any = value
 
     override fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: Int,
-    ): Int = o.optInt(json, fallback).coerceIn(min, max)
+    ): Int = jsonObject.optInt(json, fallback).coerceIn(min, max)
 
     override fun alternateJson(): Any = if (default < max) default + 1 else default - 1
 }
@@ -142,25 +142,25 @@ private class FloatSetting(
     private val max: Float,
 ) : Setting<Float>(key, json, scope, get, set) {
     override fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
-    ): Float = p.getFloat(prefix + key, default).coerceIn(min, max)
+    ): Float = prefs.getFloat(prefix + key, default).coerceIn(min, max)
 
     override fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: Float,
     ) {
-        e.putFloat(prefix + key, value)
+        editor.putFloat(prefix + key, value)
     }
 
     // JSON numbers are doubles, as in the original export format.
     override fun toJson(value: Float): Any = value.toDouble()
 
     override fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: Float,
-    ): Float = o.optDouble(json, fallback.toDouble()).toFloat().coerceIn(min, max)
+    ): Float = jsonObject.optDouble(json, fallback.toDouble()).toFloat().coerceIn(min, max)
 
     override fun alternateJson(): Any = (if (default < max) default + 0.1f else default - 0.1f).toDouble()
 }
@@ -174,25 +174,25 @@ private class StringSetting(
     private val default: String = "",
 ) : Setting<String>(key, json, scope, get, set) {
     override fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
-    ): String = p.getString(prefix + key, default) ?: default
+    ): String = prefs.getString(prefix + key, default) ?: default
 
     override fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: String,
     ) {
-        e.putString(prefix + key, value)
+        editor.putString(prefix + key, value)
     }
 
     override fun toJson(value: String): Any = value
 
     // A blank value in a file means "keep the current one", as before.
     override fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: String,
-    ): String = o.optString(json, "").takeIf { it.isNotBlank() } ?: fallback
+    ): String = jsonObject.optString(json, "").takeIf { it.isNotBlank() } ?: fallback
 
     override fun alternateJson(): Any = "$default-changed"
 }
@@ -208,26 +208,26 @@ private class EnumSetting<T : Enum<T>>(
 ) : Setting<T>(key, json, scope, get, set) {
     // Enums are stored by ordinal in preferences (the historical format)...
     override fun readPrefs(
-        p: SharedPreferences,
+        prefs: SharedPreferences,
         prefix: String,
-    ): T = values[p.getInt(prefix + key, default.ordinal).coerceIn(0, values.size - 1)]
+    ): T = values[prefs.getInt(prefix + key, default.ordinal).coerceIn(0, values.size - 1)]
 
     override fun writePrefs(
-        e: SharedPreferences.Editor,
+        editor: SharedPreferences.Editor,
         prefix: String,
         value: T,
     ) {
-        e.putInt(prefix + key, value.ordinal)
+        editor.putInt(prefix + key, value.ordinal)
     }
 
     // ...and by name in the exported JSON.
     override fun toJson(value: T): Any = value.name
 
     override fun fromJson(
-        o: JSONObject,
+        jsonObject: JSONObject,
         fallback: T,
     ): T {
-        val name = if (o.has(json) && !o.isNull(json)) o.optString(json) else null
+        val name = if (jsonObject.has(json) && !jsonObject.isNull(json)) jsonObject.optString(json) else null
         return name?.let { candidate ->
             values.firstOrNull { it.name.equals(candidate, ignoreCase = true) }
         } ?: fallback
@@ -293,40 +293,40 @@ object SettingsFields {
     val ALL: List<Setting<*>> =
         listOf(
             // ---------------------------------------------------------------- profile
-            bool("earth", default = false, get = { it.earth }, set = { s, v -> s.copy(earth = v) }),
-            enumOf("style", MapStyle.entries, MapStyle.VOYAGER, get = { it.style }, set = { s, v -> s.copy(style = v) }),
+            bool("earth", default = false, get = { it.earth }, set = { settings, v -> settings.copy(earth = v) }),
+            enumOf("style", MapStyle.entries, MapStyle.VOYAGER, get = { it.style }, set = { settings, v -> settings.copy(style = v) }),
             enumOf(
                 "styleSelection",
                 StyleSelection.entries,
                 StyleSelection.MANUAL,
                 get = { it.styleSelection },
-                set = { s, v -> s.copy(styleSelection = v) },
+                set = { settings, v -> settings.copy(styleSelection = v) },
             ),
             enumOf(
                 "lightStyle",
                 MapStyle.entries,
                 MapStyle.LIGHT,
                 get = { it.lightStyle },
-                set = { s, v -> s.copy(lightStyle = v) },
+                set = { settings, v -> settings.copy(lightStyle = v) },
             ),
             enumOf(
                 "darkStyle",
                 MapStyle.entries,
                 MapStyle.DARK,
                 get = { it.darkStyle },
-                set = { s, v -> s.copy(darkStyle = v) },
+                set = { settings, v -> settings.copy(darkStyle = v) },
             ),
             enumOf(
                 "mapTheme",
                 MapTheme.entries,
                 MapTheme.AUTO,
                 get = { it.mapTheme },
-                set = { s, v -> s.copy(mapTheme = v) },
+                set = { settings, v -> settings.copy(mapTheme = v) },
             ),
-            float("zoom", 1f, 3f, 1.6f, get = { it.zoom }, set = { s, v -> s.copy(zoom = v) }),
-            float("tilt", 0f, 50f, 15f, get = { it.tilt }, set = { s, v -> s.copy(tilt = v) }),
-            float("spin", -70f, 70f, 0f, get = { it.spin }, set = { s, v -> s.copy(spin = v) }),
-            bool("clouds", default = true, get = { it.clouds }, set = { s, v -> s.copy(clouds = v) }),
+            float("zoom", 1f, 3f, 1.6f, get = { it.zoom }, set = { settings, v -> settings.copy(zoom = v) }),
+            float("tilt", 0f, 50f, 15f, get = { it.tilt }, set = { settings, v -> settings.copy(tilt = v) }),
+            float("spin", -70f, 70f, 0f, get = { it.spin }, set = { settings, v -> settings.copy(spin = v) }),
+            bool("clouds", default = true, get = { it.clouds }, set = { settings, v -> settings.copy(clouds = v) }),
             int(
                 "refresh",
                 min = Prefs.REFRESH_MIN,
@@ -334,7 +334,7 @@ object SettingsFields {
                 default = 60,
                 json = "refreshMin",
                 get = { it.refreshMin },
-                set = { s, v -> s.copy(refreshMin = v) },
+                set = { settings, v -> settings.copy(refreshMin = v) },
             ),
             int(
                 "bgDim",
@@ -342,56 +342,56 @@ object SettingsFields {
                 max = Prefs.BG_DIM_MAX,
                 default = 35,
                 get = { it.bgDim },
-                set = { s, v -> s.copy(bgDim = v) },
+                set = { settings, v -> settings.copy(bgDim = v) },
             ),
             enumOf(
                 "overlayDetails",
                 OverlayDetails.entries,
                 OverlayDetails.AUTO,
                 get = { it.overlayDetails },
-                set = { s, v -> s.copy(overlayDetails = v) },
+                set = { settings, v -> settings.copy(overlayDetails = v) },
             ),
             enumOf(
                 "overlayStyle",
                 OverlayStyle.entries,
                 OverlayStyle.MATERIAL,
                 get = { it.overlayStyle },
-                set = { s, v -> s.copy(overlayStyle = v) },
+                set = { settings, v -> settings.copy(overlayStyle = v) },
             ),
             enumOf(
                 "overlayPosition",
                 OverlayPosition.entries,
                 OverlayPosition.BOTTOM_CENTER,
                 get = { it.overlayPosition },
-                set = { s, v -> s.copy(overlayPosition = v) },
+                set = { settings, v -> settings.copy(overlayPosition = v) },
             ),
             bool(
                 "overlayName",
                 json = "overlayName",
                 default = true,
                 get = { it.overlayShowName },
-                set = { s, v -> s.copy(overlayShowName = v) },
+                set = { settings, v -> settings.copy(overlayShowName = v) },
             ),
             bool(
                 "overlayCoords",
                 json = "overlayCoords",
                 default = true,
                 get = { it.overlayShowCoords },
-                set = { s, v -> s.copy(overlayShowCoords = v) },
+                set = { settings, v -> settings.copy(overlayShowCoords = v) },
             ),
             bool(
                 "overlayUpdated",
                 json = "overlayUpdated",
                 default = true,
                 get = { it.overlayShowUpdated },
-                set = { s, v -> s.copy(overlayShowUpdated = v) },
+                set = { settings, v -> settings.copy(overlayShowUpdated = v) },
             ),
             bool(
                 "overlayStyleLine",
                 json = "overlayStyleLine",
                 default = true,
                 get = { it.overlayShowStyle },
-                set = { s, v -> s.copy(overlayShowStyle = v) },
+                set = { settings, v -> settings.copy(overlayShowStyle = v) },
             ),
             int(
                 "overlayOffsetX",
@@ -399,7 +399,7 @@ object SettingsFields {
                 max = 100,
                 default = 0,
                 get = { it.overlayOffsetX },
-                set = { s, v -> s.copy(overlayOffsetX = v) },
+                set = { settings, v -> settings.copy(overlayOffsetX = v) },
             ),
             int(
                 "overlayOffsetY",
@@ -407,35 +407,35 @@ object SettingsFields {
                 max = 100,
                 default = 0,
                 get = { it.overlayOffsetY },
-                set = { s, v -> s.copy(overlayOffsetY = v) },
+                set = { settings, v -> settings.copy(overlayOffsetY = v) },
             ),
             bool(
                 "weather",
                 json = "weatherEnabled",
                 default = false,
                 get = { it.weatherEnabled },
-                set = { s, v -> s.copy(weatherEnabled = v) },
+                set = { settings, v -> settings.copy(weatherEnabled = v) },
             ),
             enumOf(
                 "weatherProvider",
                 WeatherProvider.entries,
                 WeatherProvider.OPEN_METEO,
                 get = { it.weatherProvider },
-                set = { s, v -> s.copy(weatherProvider = v) },
+                set = { settings, v -> settings.copy(weatherProvider = v) },
             ),
             enumOf(
                 "weatherUnit",
                 TempUnit.entries,
                 TempUnit.CELSIUS,
                 get = { it.weatherUnit },
-                set = { s, v -> s.copy(weatherUnit = v) },
+                set = { settings, v -> settings.copy(weatherUnit = v) },
             ),
             enumOf(
                 "weatherPosition",
                 OverlayPosition.entries,
                 OverlayPosition.TOP_END,
                 get = { it.weatherPosition },
-                set = { s, v -> s.copy(weatherPosition = v) },
+                set = { settings, v -> settings.copy(weatherPosition = v) },
             ),
             int(
                 "weatherOffsetX",
@@ -443,7 +443,7 @@ object SettingsFields {
                 max = 100,
                 default = 0,
                 get = { it.weatherOffsetX },
-                set = { s, v -> s.copy(weatherOffsetX = v) },
+                set = { settings, v -> settings.copy(weatherOffsetX = v) },
             ),
             int(
                 "weatherOffsetY",
@@ -451,7 +451,7 @@ object SettingsFields {
                 max = 100,
                 default = 0,
                 get = { it.weatherOffsetY },
-                set = { s, v -> s.copy(weatherOffsetY = v) },
+                set = { settings, v -> settings.copy(weatherOffsetY = v) },
             ),
             int(
                 "weatherRefresh",
@@ -460,39 +460,39 @@ object SettingsFields {
                 default = 0,
                 json = "weatherRefreshMin",
                 get = { it.weatherRefreshMin },
-                set = { s, v -> s.copy(weatherRefreshMin = v) },
+                set = { settings, v -> settings.copy(weatherRefreshMin = v) },
             ),
             // ---------------------------------------------------------------- global
             str(
                 "cartoKey",
                 scope = SettingScope.GLOBAL,
                 get = { it.cartoKey },
-                set = { s, v -> s.copy(cartoKey = v) },
+                set = { settings, v -> settings.copy(cartoKey = v) },
             ),
             str(
                 "maptilerKey",
                 scope = SettingScope.GLOBAL,
                 get = { it.maptilerKey },
-                set = { s, v -> s.copy(maptilerKey = v) },
+                set = { settings, v -> settings.copy(maptilerKey = v) },
             ),
             str(
                 "openWeatherKey",
                 scope = SettingScope.GLOBAL,
                 get = { it.openWeatherKey },
-                set = { s, v -> s.copy(openWeatherKey = v) },
+                set = { settings, v -> settings.copy(openWeatherKey = v) },
             ),
             str(
                 "googleWeatherKey",
                 scope = SettingScope.GLOBAL,
                 get = { it.googleWeatherKey },
-                set = { s, v -> s.copy(googleWeatherKey = v) },
+                set = { settings, v -> settings.copy(googleWeatherKey = v) },
             ),
             bool(
                 "refreshWithoutWallpaper",
                 scope = SettingScope.GLOBAL,
                 default = false,
                 get = { it.refreshWithoutWallpaper },
-                set = { s, v -> s.copy(refreshWithoutWallpaper = v) },
+                set = { settings, v -> settings.copy(refreshWithoutWallpaper = v) },
             ),
         )
 

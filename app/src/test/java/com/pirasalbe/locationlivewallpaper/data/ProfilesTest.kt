@@ -18,7 +18,7 @@ class ProfilesTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
         File(context.filesDir, "background.jpg").delete()
     }
 

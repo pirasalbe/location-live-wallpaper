@@ -24,17 +24,17 @@ class PrefsTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
         File(context.filesDir, "background.jpg").delete()
     }
 
     /** Keys added since [before], ignoring the global settings stamp every save bumps. */
-    private fun newKeys(before: Set<String>): Set<String> = Prefs.sp(context).all.keys - before - "settingsStamp"
+    private fun newKeys(before: Set<String>): Set<String> = Prefs.store(context).all.keys - before - "settingsStamp"
 
     @Test
     fun `saving a profile writes only its prefixed keys`() {
         Prefs.profiles(context) // migrate first, so the profile list is not part of the diff
-        val before = Prefs.sp(context).all.keys
+        val before = Prefs.store(context).all.keys
         Prefs.saveFor(context, "abc", Prefs.load(context).copy(zoom = 2.4f))
         val added = newKeys(before)
         assertTrue(added.isNotEmpty())
@@ -44,7 +44,7 @@ class PrefsTest {
     @Test
     fun `saving globals writes only global keys`() {
         Prefs.profiles(context)
-        val before = Prefs.sp(context).all.keys
+        val before = Prefs.store(context).all.keys
         Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "k", refreshWithoutWallpaper = true))
         assertEquals(
             setOf("cartoKey", "maptilerKey", "openWeatherKey", "googleWeatherKey", "refreshWithoutWallpaper"),
@@ -74,10 +74,10 @@ class PrefsTest {
         Prefs.saveGlobals(context, Prefs.load(context).copy(cartoKey = "keep"))
         val second = Prefs.createProfile(context, "Second")
         Prefs.saveFor(context, second.id, Prefs.loadFor(context, second.id).copy(zoom = 2.5f))
-        assertTrue(Prefs.sp(context).all.keys.any { it.startsWith("p_${second.id}_") })
+        assertTrue(Prefs.store(context).all.keys.any { it.startsWith("p_${second.id}_") })
         assertTrue(Prefs.deleteProfile(context, second.id))
-        assertFalse(Prefs.sp(context).all.keys.any { it.startsWith("p_${second.id}_") })
-        assertEquals("keep", Prefs.sp(context).getString("cartoKey", null))
+        assertFalse(Prefs.store(context).all.keys.any { it.startsWith("p_${second.id}_") })
+        assertEquals("keep", Prefs.store(context).getString("cartoKey", null))
     }
 
     @Test

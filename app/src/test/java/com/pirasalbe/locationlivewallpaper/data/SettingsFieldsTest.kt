@@ -22,7 +22,7 @@ class SettingsFieldsTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
     }
 
     private fun jsonValue(
@@ -74,10 +74,10 @@ class SettingsFieldsTest {
             val fromJson = field.readJson(JSONObject().put(field.json, changed), seed)
             assertValue("JSON read of ${field.json}", changed, jsonValue(fromJson, field))
 
-            val editor = Prefs.sp(context).edit()
+            val editor = Prefs.store(context).edit()
             field.writeFrom(fromJson, editor, "t_")
             editor.commit()
-            val fromPrefs = field.readInto(seed, Prefs.sp(context), "t_")
+            val fromPrefs = field.readInto(seed, Prefs.store(context), "t_")
             assertValue("prefs round trip of ${field.key}", changed, jsonValue(fromPrefs, field))
         }
     }
@@ -106,8 +106,8 @@ class SettingsFieldsTest {
         val fromJson = refresh.readJson(JSONObject().put("refreshMin", 99_999), seed)
         assertEquals(Prefs.REFRESH_MAX, jsonValue(fromJson, refresh))
 
-        Prefs.sp(context).edit().putInt("t_refresh", 99_999).commit()
-        val fromPrefs = refresh.readInto(seed, Prefs.sp(context), "t_")
+        Prefs.store(context).edit().putInt("t_refresh", 99_999).commit()
+        val fromPrefs = refresh.readInto(seed, Prefs.store(context), "t_")
         assertEquals(Prefs.REFRESH_MAX, jsonValue(fromPrefs, refresh))
     }
 }

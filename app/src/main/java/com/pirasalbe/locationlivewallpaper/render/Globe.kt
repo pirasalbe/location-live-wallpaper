@@ -27,7 +27,7 @@ object Globe {
         "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1" +
             "&STYLES=&SRS=EPSG:4326&BBOX=-180,-90,180,90&WIDTH=2048&HEIGHT=1024&FORMAT=image/jpeg&LAYERS="
 
-    private fun tex(
+    private fun texture(
         context: Context,
         url: String,
         maxAge: Long,
@@ -47,12 +47,12 @@ object Globe {
         settings: Settings,
         fix: Fix,
     ) {
-        val base = tex(context, WMS + "BlueMarble_NextGeneration", 30L * 24 * 3600 * 1000)
+        val base = texture(context, WMS + "BlueMarble_NextGeneration", 30L * 24 * 3600 * 1000)
         val day = LocalDate.now(ZoneOffset.UTC).minusDays(1)
         // Daily true-colour satellite composite includes real clouds; black swath gaps fall back to the base map.
         val cloud =
             if (settings.clouds) {
-                tex(
+                texture(
                     context,
                     WMS + "MODIS_Terra_CorrectedReflectance_TrueColor&TIME=$day",
                     6L * 3600 * 1000,

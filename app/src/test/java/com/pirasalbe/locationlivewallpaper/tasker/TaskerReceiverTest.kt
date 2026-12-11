@@ -23,7 +23,7 @@ class TaskerReceiverTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        Prefs.sp(context).edit().clear().commit()
+        Prefs.store(context).edit().clear().commit()
     }
 
     /** The receiver applies the intent on a background thread; wait for it, bounded. */

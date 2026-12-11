@@ -52,7 +52,7 @@ object Weather {
     @Volatile internal var lastFailure = 0L
 
     fun cached(context: Context): Data? {
-        val prefs = Prefs.sp(context)
+        val prefs = Prefs.store(context)
         if (!prefs.contains("weatherTime")) return null
         return Data(
             tempC = prefs.getFloat("weatherTemp", 0f).toDouble(),
@@ -119,7 +119,7 @@ object Weather {
             try {
                 val data = fetch(settings.weatherProvider, keys, fix)
                 if (data != null) {
-                    Prefs.sp(app).edit()
+                    Prefs.store(app).edit()
                         .putFloat("weatherTemp", data.tempC.toFloat())
                         .putInt("weatherCondition", data.condition.ordinal)
                         .putLong("weatherTime", data.time)
