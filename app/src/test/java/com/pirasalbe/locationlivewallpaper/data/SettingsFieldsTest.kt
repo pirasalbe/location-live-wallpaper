@@ -29,9 +29,9 @@ class SettingsFieldsTest {
         s: Settings,
         field: Setting<*>,
     ): Any? {
-        val o = JSONObject()
-        field.putJson(o, s)
-        return o.get(field.json)
+        val json = JSONObject()
+        field.putJson(json, s)
+        return json.get(field.json)
     }
 
     private fun assertValue(
@@ -95,9 +95,9 @@ class SettingsFieldsTest {
     fun `missing or invalid json keeps the current setting`() {
         val current = seed.copy(style = MapStyle.TOPO, weatherRefreshMin = 30)
         val parsed = JSONObject().put("style", "NOPE").put("weatherRefreshMin", "oops")
-        var s = current
-        SettingsFields.ALL.forEach { s = it.readJson(parsed, s) }
-        assertEquals(current, s)
+        var settings = current
+        SettingsFields.ALL.forEach { settings = it.readJson(parsed, settings) }
+        assertEquals(current, settings)
     }
 
     @Test

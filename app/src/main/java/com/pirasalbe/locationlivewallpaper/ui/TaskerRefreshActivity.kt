@@ -11,6 +11,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerPlugin
+import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
 import com.google.android.material.R as M
 
 /**

@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.ui
+package com.pirasalbe.locationlivewallpaper.ui.widgets
 
 import android.content.Context
 import android.graphics.Typeface

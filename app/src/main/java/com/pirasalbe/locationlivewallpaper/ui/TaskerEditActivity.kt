@@ -30,6 +30,9 @@ import com.pirasalbe.locationlivewallpaper.data.Settings
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerConfig
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerFireReceiver
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerPlugin
+import com.pirasalbe.locationlivewallpaper.ui.preview.WallpaperPreview
+import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
+import com.pirasalbe.locationlivewallpaper.ui.widgets.dropdownField
 import com.google.android.material.R as M
 
 /**

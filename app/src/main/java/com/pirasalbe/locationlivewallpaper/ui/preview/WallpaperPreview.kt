@@ -1,13 +1,13 @@
-package com.pirasalbe.locationlivewallpaper.ui
+package com.pirasalbe.locationlivewallpaper.ui.preview
 
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.ImageView
-import com.pirasalbe.locationlivewallpaper.Render
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Settings
+import com.pirasalbe.locationlivewallpaper.render.Render
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 

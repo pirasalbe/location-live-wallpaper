@@ -411,10 +411,10 @@ object Prefs {
         writeProfiles(context, remaining)
         if (id == activeProfileId(context)) setActiveProfile(context, remaining.first().id)
         // Remove this profile's stored settings; global keys stay.
-        val pre = prefix(id)
-        if (pre.isNotEmpty()) {
+        val keyPrefix = prefix(id)
+        if (keyPrefix.isNotEmpty()) {
             val editor = sp(context).edit()
-            sp(context).all.keys.filter { it.startsWith(pre) }.forEach { editor.remove(it) }
+            sp(context).all.keys.filter { it.startsWith(keyPrefix) }.forEach { editor.remove(it) }
             editor.apply()
         }
         // Release the photo permission only when no other profile still points at it.
@@ -480,8 +480,8 @@ object Prefs {
         settings: Settings,
     ) {
         val editor = sp(context).edit()
-        val pre = prefix(profileId)
-        SettingsFields.PROFILE.forEach { it.writeFrom(settings, editor, pre) }
+        val keyPrefix = prefix(profileId)
+        SettingsFields.PROFILE.forEach { it.writeFrom(settings, editor, keyPrefix) }
         editor.putLong("settingsStamp", stamp(context) + 1).apply()
     }
 
