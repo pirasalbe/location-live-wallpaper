@@ -49,11 +49,11 @@ class TaskerReceiver : BroadcastReceiver() {
     }
 
     private fun apply(
-        c: Context,
+        context: Context,
         intent: Intent,
     ) {
-        var s = Prefs.load(c)
-        val photoBefore = Background.sourceKey(c)
+        var settings = Prefs.load(context)
+        val photoBefore = Background.sourceKey(context)
 
         fun string(vararg keys: String): String? =
             keys.firstNotNullOfOrNull { key -> intent.getStringExtra(key)?.takeIf { it.isNotBlank() } }
@@ -73,43 +73,45 @@ class TaskerReceiver : BroadcastReceiver() {
                 ?: runCatching { if (intent.hasExtra(key)) intent.getIntExtra(key, 0) else null }.getOrNull()
 
         fun styleName(name: String?): MapStyle? =
-            name?.let { n ->
-                MapStyle.entries.firstOrNull { it.name.equals(n, true) || it.label.equals(n, true) }
+            name?.let { candidate ->
+                MapStyle.entries.firstOrNull {
+                    it.name.equals(candidate, true) || it.label.equals(candidate, true)
+                }
             }
 
-        styleName(string("style", "map_style"))?.let { s = s.copy(style = it) }
-        styleName(string("light_style"))?.let { s = s.copy(lightStyle = it) }
-        styleName(string("dark_style"))?.let { s = s.copy(darkStyle = it) }
-        string("style_selection")?.let { n ->
-            StyleSelection.entries.firstOrNull { it.name.equals(n, true) || it.label.equals(n, true) }
-                ?.let { s = s.copy(styleSelection = it) }
+        styleName(string("style", "map_style"))?.let { settings = settings.copy(style = it) }
+        styleName(string("light_style"))?.let { settings = settings.copy(lightStyle = it) }
+        styleName(string("dark_style"))?.let { settings = settings.copy(darkStyle = it) }
+        string("style_selection")?.let { value ->
+            StyleSelection.entries.firstOrNull { it.name.equals(value, true) || it.label.equals(value, true) }
+                ?.let { settings = settings.copy(styleSelection = it) }
         }
-        string("map_theme")?.let { n ->
-            MapTheme.entries.firstOrNull { it.name.equals(n, true) || it.label.equals(n, true) }
-                ?.let { s = s.copy(mapTheme = it) }
+        string("map_theme")?.let { value ->
+            MapTheme.entries.firstOrNull { it.name.equals(value, true) || it.label.equals(value, true) }
+                ?.let { settings = settings.copy(mapTheme = it) }
         }
-        bool("earth")?.let { s = s.copy(earth = it) }
-        float("zoom")?.let { s = s.copy(zoom = it.coerceIn(1f, 3f)) }
-        float("tilt")?.let { s = s.copy(tilt = it.coerceIn(0f, 50f)) }
-        float("spin")?.let { s = s.copy(spin = it.coerceIn(-70f, 70f)) }
-        int("refresh")?.let { s = s.copy(refreshMin = it.coerceIn(Prefs.REFRESH_MIN, Prefs.REFRESH_MAX)) }
-        int("bg_dim")?.let { s = s.copy(bgDim = it.coerceIn(0, Prefs.BG_DIM_MAX)) }
+        bool("earth")?.let { settings = settings.copy(earth = it) }
+        float("zoom")?.let { settings = settings.copy(zoom = it.coerceIn(1f, 3f)) }
+        float("tilt")?.let { settings = settings.copy(tilt = it.coerceIn(0f, 50f)) }
+        float("spin")?.let { settings = settings.copy(spin = it.coerceIn(-70f, 70f)) }
+        int("refresh")?.let { settings = settings.copy(refreshMin = it.coerceIn(Prefs.REFRESH_MIN, Prefs.REFRESH_MAX)) }
+        int("bg_dim")?.let { settings = settings.copy(bgDim = it.coerceIn(0, Prefs.BG_DIM_MAX)) }
 
-        if (bool("clear_photo") == true) Background.clear(c)
+        if (bool("clear_photo") == true) Background.clear(context)
         val photo = string("photo", "background")
         if (photo != null) {
             val imported =
-                runCatching { Background.import(c, Uri.parse(photo)) }
+                runCatching { Background.import(context, Uri.parse(photo)) }
                     .onFailure { AppLog.w("TaskerReceiver", "Could not import background photo", it) }
                     .getOrDefault(false)
             AppLog.d("TaskerReceiver", "Photo import from intent: ok=$imported")
-            if (imported) Prefs.setTaskerPhoto(c, null)
+            if (imported) Prefs.setTaskerPhoto(context, null)
         }
 
-        Prefs.save(c, s)
+        Prefs.save(context, settings)
         WallpaperBus.request()
         // Only re-sample Material You when the backdrop actually changed.
-        if (Background.sourceKey(c) != photoBefore) WallpaperBus.colorsChanged?.invoke()
+        if (Background.sourceKey(context) != photoBefore) WallpaperBus.colorsChanged?.invoke()
     }
 
     companion object {

@@ -195,40 +195,40 @@ class SettingsActivity : AppCompatActivity() {
         DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
         loadedStamp = Prefs.stamp(this)
-        val s = Prefs.load(this)
-        earth = s.earth
-        style = s.style
-        styleSelection = s.styleSelection
-        lightStyle = s.lightStyle
-        darkStyle = s.darkStyle
-        mapTheme = s.mapTheme
-        zoom = s.zoom
-        tilt = s.tilt
-        spin = s.spin
-        clouds = s.clouds
-        refreshMin = s.refreshMin
-        cartoKey = s.cartoKey
-        maptilerKey = s.maptilerKey
-        bgDim = s.bgDim
-        overlayDetails = s.overlayDetails
-        overlayStyle = s.overlayStyle
-        overlayPosition = s.overlayPosition
-        overlayShowName = s.overlayShowName
-        overlayShowCoords = s.overlayShowCoords
-        overlayShowUpdated = s.overlayShowUpdated
-        overlayShowStyle = s.overlayShowStyle
-        overlayOffsetX = s.overlayOffsetX
-        overlayOffsetY = s.overlayOffsetY
-        weatherEnabled = s.weatherEnabled
-        weatherProvider = s.weatherProvider
-        weatherUnit = s.weatherUnit
-        weatherPosition = s.weatherPosition
-        weatherOffsetX = s.weatherOffsetX
-        weatherOffsetY = s.weatherOffsetY
-        weatherRefreshMin = s.weatherRefreshMin
-        openWeatherKey = s.openWeatherKey
-        googleWeatherKey = s.googleWeatherKey
-        refreshWithoutWallpaper = s.refreshWithoutWallpaper
+        val settings = Prefs.load(this)
+        earth = settings.earth
+        style = settings.style
+        styleSelection = settings.styleSelection
+        lightStyle = settings.lightStyle
+        darkStyle = settings.darkStyle
+        mapTheme = settings.mapTheme
+        zoom = settings.zoom
+        tilt = settings.tilt
+        spin = settings.spin
+        clouds = settings.clouds
+        refreshMin = settings.refreshMin
+        cartoKey = settings.cartoKey
+        maptilerKey = settings.maptilerKey
+        bgDim = settings.bgDim
+        overlayDetails = settings.overlayDetails
+        overlayStyle = settings.overlayStyle
+        overlayPosition = settings.overlayPosition
+        overlayShowName = settings.overlayShowName
+        overlayShowCoords = settings.overlayShowCoords
+        overlayShowUpdated = settings.overlayShowUpdated
+        overlayShowStyle = settings.overlayShowStyle
+        overlayOffsetX = settings.overlayOffsetX
+        overlayOffsetY = settings.overlayOffsetY
+        weatherEnabled = settings.weatherEnabled
+        weatherProvider = settings.weatherProvider
+        weatherUnit = settings.weatherUnit
+        weatherPosition = settings.weatherPosition
+        weatherOffsetX = settings.weatherOffsetX
+        weatherOffsetY = settings.weatherOffsetY
+        weatherRefreshMin = settings.weatherRefreshMin
+        openWeatherKey = settings.openWeatherKey
+        googleWeatherKey = settings.googleWeatherKey
+        refreshWithoutWallpaper = settings.refreshWithoutWallpaper
 
         rootLayout =
             LinearLayout(this).apply {
@@ -1752,12 +1752,12 @@ class SettingsActivity : AppCompatActivity() {
             backdropProvider = { backdrop },
             ignoreStoredPhoto = { ignoreStored },
         ) {
-            currentSettings().let { s ->
+            currentSettings().let { settings ->
                 // Apply the preview-only light/dark override without persisting it.
-                if (s.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null) {
-                    s.copy(style = effectiveStyle(), styleSelection = StyleSelection.MANUAL)
+                if (settings.styleSelection == StyleSelection.AUTO_SYSTEM && previewDark != null) {
+                    settings.copy(style = effectiveStyle(), styleSelection = StyleSelection.MANUAL)
                 } else {
-                    s
+                    settings
                 }
             }
         }

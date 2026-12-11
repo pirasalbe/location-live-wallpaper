@@ -12,6 +12,7 @@ import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
@@ -35,11 +36,20 @@ object Weather {
     )
 
     private const val MAX_DISTANCE_DEG = 0.1
-    private val exec = Executors.newSingleThreadExecutor()
+
+    /** Executor for fetches; tests replace it with a direct one. */
+    internal var executor: Executor = Executors.newSingleThreadExecutor()
+
+    /** Wall clock; tests can move it. */
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    /** Network fetch; tests replace it instead of mocking HTTP. Null = real network. */
+    internal var fetcher: ((WeatherProvider, WeatherKeys, Fix) -> Data?)? = null
 
     @Volatile private var running = false
 
-    @Volatile private var lastFailure = 0L
+    /** Internal so tests can reset it between cases. */
+    @Volatile internal var lastFailure = 0L
 
     fun cached(context: Context): Data? {
         val prefs = Prefs.sp(context)
@@ -99,13 +109,13 @@ object Weather {
         val cached = cached(context)
         // By default the weather refreshes together with the location; a non-zero
         // weatherRefreshMin gives it its own rate. Both are capped in Battery Saver.
-        val now = System.currentTimeMillis()
+        val now = clock()
         if (!force && isFresh(settings, cached, fix, now, Prefs.isBatterySaver(context))) return
         if (running) return
         if (!force && now - lastFailure < 60_000L) return
         running = true
         val app = context.applicationContext
-        exec.execute {
+        executor.execute {
             try {
                 val data = fetch(settings.weatherProvider, keys, fix)
                 if (data != null) {
@@ -120,10 +130,10 @@ object Weather {
                     // Redraw with the cached value; this does not fetch the location again.
                     WallpaperBus.redraw?.invoke()
                 } else {
-                    lastFailure = System.currentTimeMillis()
+                    lastFailure = clock()
                 }
             } catch (e: Exception) {
-                lastFailure = System.currentTimeMillis()
+                lastFailure = clock()
                 AppLog.w("Weather", "Could not fetch weather", e)
             } finally {
                 running = false
@@ -132,6 +142,15 @@ object Weather {
     }
 
     private fun fetch(
+        provider: WeatherProvider,
+        keys: WeatherKeys,
+        fix: Fix,
+    ): Data? {
+        fetcher?.let { return it(provider, keys, fix) }
+        return fetchFromNetwork(provider, keys, fix)
+    }
+
+    private fun fetchFromNetwork(
         provider: WeatherProvider,
         keys: WeatherKeys,
         fix: Fix,
@@ -155,7 +174,7 @@ object Weather {
                 conn.disconnect()
             }
         val reading = source.parse(JSONObject(text))
-        return Data(reading.tempC, reading.condition, System.currentTimeMillis(), fix.lat, fix.lon)
+        return Data(reading.tempC, reading.condition, clock(), fix.lat, fix.lon)
     }
 
     fun formatTemp(

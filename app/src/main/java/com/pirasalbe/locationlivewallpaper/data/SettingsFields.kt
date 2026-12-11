@@ -228,7 +228,9 @@ private class EnumSetting<T : Enum<T>>(
         fallback: T,
     ): T {
         val name = if (o.has(json) && !o.isNull(json)) o.optString(json) else null
-        return name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
+        return name?.let { candidate ->
+            values.firstOrNull { it.name.equals(candidate, ignoreCase = true) }
+        } ?: fallback
     }
 
     override fun alternateJson(): Any = values[(default.ordinal + 1) % values.size].name

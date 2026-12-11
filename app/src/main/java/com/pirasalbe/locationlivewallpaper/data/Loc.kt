@@ -85,8 +85,8 @@ object Loc {
                 LocationManager.PASSIVE_PROVIDER,
             )
         var best: Location? = null
-        for (p in providers) {
-            val location = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+        for (provider in providers) {
+            val location = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
             if (location.time > (best?.time ?: Long.MIN_VALUE)) best = location
         }
         return best
@@ -109,8 +109,8 @@ object Loc {
             var result: Location? = null
             val ok =
                 runCatching {
-                    lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { l ->
-                        result = l
+                    lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { location ->
+                        result = location
                         latch.countDown()
                     }
                 }.isSuccess

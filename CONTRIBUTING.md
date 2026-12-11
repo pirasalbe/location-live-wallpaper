@@ -28,8 +28,9 @@ for manual checks - never the sole proof that a change works.
 
 - Kotlin, 4-space indentation, the official style (`kotlin.code.style=official`), enforced by
   ktlint (`./gradlew ktlintFormat` before committing).
-- Descriptive names (`canvas`, `settings`, `fix`, `width`); short names only where conventional
-  (tile `x/y/z`, loop `i`).
+- Descriptive names for classes, functions, parameters, locals and lambdas (`canvas`, `settings`,
+  `fix`, `width`). Single letters only where conventional: loop indices `i`/`j`, tile coordinates
+  `x`/`y`/`z`, RGB channels `r`/`g`/`b`, and `e` in `catch`. Rename rather than abbreviate.
 - Comments must describe the current code - update or delete them when behavior changes.
 - User-visible text belongs in `res/values/strings.xml`.
 - Keep the anti-feature list honest: the app talks to third-party map/weather services

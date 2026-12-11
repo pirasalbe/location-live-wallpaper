@@ -10,6 +10,11 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
   still stored per profile (internal, no visible change).
 - Clearer variable and parameter names across the code base (internal, no visible change).
 
+### Added
+- Tests for the weather refresh guards (fresh, stale, forced, failure backoff, single flight,
+  missing key, lock-screen override) and for the network disk cache, using injectable fetch seams
+  instead of mocked HTTP.
+
 ### Removed
 - The one-time migration of the old single MapTiler `apiKey` (the only device has been updated).
 

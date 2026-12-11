@@ -179,16 +179,16 @@ object MapTiles {
         blend: PorterDuff.Mode? = null,
     ) {
         if (fillBackground) canvas.drawColor(if (dark) 0xFF202124.toInt() else 0xFFE8EAED.toInt())
-        val z =
+        val zoomLevel =
             when (sizeClass) {
                 1 -> 12
                 2 -> 14
                 else -> 15
             }
-        val n = (1 shl z).toDouble()
+        val tileCount = (1 shl zoomLevel).toDouble()
         val sn = sin(Math.toRadians(fix.lat)).coerceIn(-0.9999, 0.9999)
-        val tx = (fix.lon + 180) / 360 * n
-        val ty = (0.5 - ln((1 + sn) / (1 - sn)) / (4 * PI)) * n
+        val tx = (fix.lon + 180) / 360 * tileCount
+        val ty = (0.5 - ln((1 + sn) / (1 - sn)) / (4 * PI)) * tileCount
         val tp = 256 * densityUnit // one tile = 256dp so map labels stay legible
         val x0 = floor(tx - width / 2 / tp).toInt()
         val x1 = floor(tx + width / 2 / tp).toInt()
@@ -200,9 +200,9 @@ object MapTiles {
         // Styles that need a key are left as the plain background until the user supplies one.
         if (mapStyle.keyProvider == null || key.isNotEmpty()) {
             for (x in x0..x1) for (y in y0..y1) {
-                if (y < 0 || y >= n) continue
+                if (y < 0 || y >= tileCount) continue
                 val url =
-                    mapStyle.url.replace("{z}", "$z").replace("{x}", "${Math.floorMod(x, n.toInt())}")
+                    mapStyle.url.replace("{z}", "$zoomLevel").replace("{x}", "${Math.floorMod(x, tileCount.toInt())}")
                         .replace("{y}", "$y").replace("{key}", key)
                 jobs +=
                     Triple(
@@ -232,10 +232,10 @@ object MapTiles {
         // same for dark basemaps. Satellite imagery is opaque and stays as-is.
         if (blend != null) paint.xfermode = PorterDuffXfermode(blend)
         for ((x, y, fut) in jobs) {
-            val b = fut.get() ?: continue
-            val l = ((x - tx) * tp + width / 2).toFloat()
-            val t = ((y - ty) * tp + height / 2).toFloat()
-            canvas.drawBitmap(b, null, RectF(l, t, l + tp, t + tp), paint)
+            val tile = fut.get() ?: continue
+            val left = ((x - tx) * tp + width / 2).toFloat()
+            val top = ((y - ty) * tp + height / 2).toFloat()
+            canvas.drawBitmap(tile, null, RectF(left, top, left + tp, top + tp), paint)
         }
         pool.shutdown()
     }
@@ -304,12 +304,12 @@ object Globe {
             val lon = lambda0 + atan2(nx.toDouble(), (z * cosPhi0 - ny * sinPhi0).toDouble())
             var texU = lon / (2 * PI) + 0.5
             texU -= floor(texU)
-            val v = (0.5 - lat / PI).coerceIn(0.0, 0.9999)
+            val texV = (0.5 - lat / PI).coerceIn(0.0, 0.9999)
             var pixel = 0xFF0B1E3F.toInt()
-            if (base != null) pixel = base.pixels[(v * base.height).toInt() * base.width + (texU * base.width).toInt()]
+            if (base != null) pixel = base.pixels[(texV * base.height).toInt() * base.width + (texU * base.width).toInt()]
             if (cloud != null) {
-                val q = cloud.pixels[(v * cloud.height).toInt() * cloud.width + (texU * cloud.width).toInt()]
-                if ((q shr 16 and 255) + (q shr 8 and 255) + (q and 255) > 30) pixel = q
+                val cloudPixel = cloud.pixels[(texV * cloud.height).toInt() * cloud.width + (texU * cloud.width).toInt()]
+                if ((cloudPixel shr 16 and 255) + (cloudPixel shr 8 and 255) + (cloudPixel and 255) > 30) pixel = cloudPixel
             }
             val sh = 0.6f + 0.4f * sqrt(z) // limb darkening
             val r = ((pixel shr 16 and 255) * sh).toInt()
@@ -406,9 +406,9 @@ object Overlay {
         if (lines.isEmpty()) return
         val tp = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
-        fun style(i: Int) {
-            tp.textSize = (if (i == 0) 14f else 11f) * densityUnit
-            tp.isFakeBoldText = i == 0
+        fun style(lineIndex: Int) {
+            tp.textSize = (if (lineIndex == 0) 14f else 11f) * densityUnit
+            tp.isFakeBoldText = lineIndex == 0
         }
         val margin = 12 * densityUnit
         val maxW = width - 2 * margin - 12 * densityUnit
@@ -503,20 +503,20 @@ object Overlay {
         offY: Float,
     ): RectF {
         val cx = width / 2f
-        var l =
+        var left =
             when (pos) {
                 OverlayPosition.BOTTOM_START, OverlayPosition.TOP_START -> margin
                 OverlayPosition.BOTTOM_END, OverlayPosition.TOP_END -> width - boxW - margin
                 else -> cx - boxW / 2
             }
-        var t =
+        var top =
             when (pos) {
                 OverlayPosition.TOP_CENTER, OverlayPosition.TOP_START, OverlayPosition.TOP_END -> margin
                 else -> height - boxH - margin
             }
-        l = (l + offX).coerceIn(margin, (width - boxW - margin).coerceAtLeast(margin))
-        t = (t + offY).coerceIn(margin, (height - boxH - margin).coerceAtLeast(margin))
-        return RectF(l, t, l + boxW, t + boxH)
+        left = (left + offX).coerceIn(margin, (width - boxW - margin).coerceAtLeast(margin))
+        top = (top + offY).coerceIn(margin, (height - boxH - margin).coerceAtLeast(margin))
+        return RectF(left, top, left + boxW, top + boxH)
     }
 
     private fun boxColor(
@@ -564,11 +564,11 @@ object Overlay {
             canvas.drawCircle(cx, cy, pinRadius, paint)
             paint.style = Paint.Style.FILL
             for (i in 0 until 8) {
-                val a = Math.toRadians(i * 45.0)
-                val x0 = cx + cos(a).toFloat() * pinRadius * 1.35f
-                val y0 = cy + sin(a).toFloat() * pinRadius * 1.35f
-                val x1 = cx + cos(a).toFloat() * pinRadius * 1.75f
-                val y1 = cy + sin(a).toFloat() * pinRadius * 1.75f
+                val angle = Math.toRadians(i * 45.0)
+                val x0 = cx + cos(angle).toFloat() * pinRadius * 1.35f
+                val y0 = cy + sin(angle).toFloat() * pinRadius * 1.35f
+                val x1 = cx + cos(angle).toFloat() * pinRadius * 1.75f
+                val y1 = cy + sin(angle).toFloat() * pinRadius * 1.75f
                 canvas.drawLine(x0, y0, x1, y1, paint)
             }
         }
