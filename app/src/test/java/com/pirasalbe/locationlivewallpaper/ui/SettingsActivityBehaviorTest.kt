@@ -9,9 +9,14 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.tabs.TabLayout
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.pirasalbe.locationlivewallpaper.data.MapStyle
 import com.pirasalbe.locationlivewallpaper.data.Net
 import com.pirasalbe.locationlivewallpaper.data.Prefs
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -132,5 +137,28 @@ class SettingsActivityBehaviorTest {
         idle()
         assertTrue(find<BottomNavigationView> { true }.isShown)
         assertTrue(find<TabLayout> { true }.isShown)
+    }
+
+    @Test
+    fun `choosing a map style saves it in the profile`() {
+        val box = find<TextInputLayout> { it.hint == "Style" }
+        val field = descendants(box).filterIsInstance<MaterialAutoCompleteTextView>().first()
+        // Position 2 is MapStyle.DARK (Voyager, Light, Dark...), as the dropdown would report it.
+        field.onItemClickListener!!.onItemClick(null, field, 2, 2)
+        idle()
+        assertEquals(MapStyle.DARK, Prefs.load(activity).style)
+    }
+
+    @Test
+    fun `typing an API key saves it globally`() {
+        val nav = find<BottomNavigationView> { true }
+        nav.selectedItemId = nav.menu.getItem(1).itemId
+        idle()
+        val box = find<TextInputLayout> { it.hint == "CARTO API key" }
+        val field = descendants(box).filterIsInstance<TextInputEditText>().first()
+        field.setText("test-carto-key")
+        idle()
+        assertEquals("test-carto-key", Prefs.load(activity).cartoKey)
+        assertEquals("test-carto-key", Prefs.store(activity).getString("cartoKey", null))
     }
 }

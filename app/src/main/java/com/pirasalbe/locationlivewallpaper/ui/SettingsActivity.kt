@@ -555,9 +555,9 @@ class SettingsActivity : AppCompatActivity() {
                 setImageResource(icon)
                 contentDescription = description
                 setColorFilter(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnSurfaceVariant, 0))
-                val tv = android.util.TypedValue()
-                theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
-                setBackgroundResource(tv.resourceId)
+                val typedValue = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, typedValue, true)
+                setBackgroundResource(typedValue.resourceId)
                 setOnClickListener { onClick(it) }
             }
         row.addView(
@@ -788,11 +788,11 @@ class SettingsActivity : AppCompatActivity() {
         notifyWallpaper: Boolean = false,
     ) {
         if (suppressAutoSave) return
-        val st = currentSettings()
-        val changed = force || st != Prefs.load(this)
+        val settings = currentSettings()
+        val changed = force || settings != Prefs.load(this)
         if (changed) {
-            Prefs.save(this, st)
-            Prefs.saveGlobals(this, st)
+            Prefs.save(this, settings)
+            Prefs.saveGlobals(this, settings)
             loadedStamp = Prefs.stamp(this)
         }
         if (notifyWallpaper && changed) WallpaperBus.request()
@@ -813,8 +813,8 @@ class SettingsActivity : AppCompatActivity() {
                     if (clouds) append(" · clouds")
                 }
             } else {
-                val st = effectiveStyle()
-                val provider = st.keyProvider
+                val mapStyle = effectiveStyle()
+                val provider = mapStyle.keyProvider
                 val keyNeeded = provider != null && keyFor(provider).isBlank()
                 val mode =
                     if (styleSelection == StyleSelection.AUTO_SYSTEM) {
@@ -830,7 +830,7 @@ class SettingsActivity : AppCompatActivity() {
                         MapTheme.DARK -> " · dark"
                     }
                 val photo = if (Background.has(this)) " · photo" else ""
-                "Map · ${st.label}$mode$theme$photo" + if (keyNeeded) " · key needed" else ""
+                "Map · ${mapStyle.label}$mode$theme$photo" + if (keyNeeded) " · key needed" else ""
             }
     }
 
@@ -917,7 +917,7 @@ class SettingsActivity : AppCompatActivity() {
             // If another profile became active while the picker was open, do not overwrite the
             // current backdrop: store the pointer only, it loads when that profile is activated.
             val stillActive = Prefs.activeProfileId(applicationContext) == targetId
-            val ok =
+            val imported =
                 if (stillActive) {
                     runCatching { Background.import(applicationContext, uri) }
                         .onFailure { AppLog.w("Settings", "Photo import failed", it) }
@@ -925,13 +925,13 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     null
                 }
-            AppLog.d("Settings", "Photo import for '$targetName': active=$stillActive ok=$ok")
+            AppLog.d("Settings", "Photo import for '$targetName': active=$stillActive imported=$imported")
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 // Always remember the pointer on the profile it was picked for. It only owns the
                 // stored backdrop when it was active and the import succeeded.
-                Prefs.setProfilePhoto(applicationContext, targetId, uri.toString(), owned = ok == true)
-                if (ok == null) {
+                Prefs.setProfilePhoto(applicationContext, targetId, uri.toString(), owned = imported == true)
+                if (imported == null) {
                     Toast.makeText(
                         this,
                         "Photo saved for “$targetName”. It loads when that profile is active.",
@@ -941,7 +941,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
                 Toast.makeText(
                     this,
-                    if (ok) {
+                    if (imported) {
                         "Background photo updated"
                     } else {
                         "Could not read that image. See Info → Export logs for details."
@@ -949,7 +949,7 @@ class SettingsActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG,
                 ).show()
                 syncBackground()
-                if (ok) {
+                if (imported) {
                     previewBackdrop = decodePreview(uri)
                     previewOwnsStoredPhoto = true
                     Prefs.setTaskerPhoto(applicationContext, null)
@@ -962,7 +962,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun writeBackup(uri: Uri) {
         ioExec.execute {
-            val ok =
+            val exported =
                 runCatching {
                     contentResolver.openOutputStream(uri)?.use { output ->
                         output.write(ConfigIO.export(applicationContext).toByteArray())
@@ -970,14 +970,14 @@ class SettingsActivity : AppCompatActivity() {
                 }.getOrDefault(false)
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                Toast.makeText(this, if (ok) "Configuration exported" else "Export failed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (exported) "Configuration exported" else "Export failed", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun writeLogs(uri: Uri) {
         ioExec.execute {
-            val ok =
+            val written =
                 runCatching {
                     contentResolver.openOutputStream(uri)?.use { output ->
                         output.write(AppLog.export(applicationContext).toByteArray())
@@ -985,7 +985,7 @@ class SettingsActivity : AppCompatActivity() {
                 }.onFailure { AppLog.w("Settings", "Could not export logs", it) }.getOrDefault(false)
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                Toast.makeText(this, if (ok) "Logs exported" else "Could not export logs", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (written) "Logs exported" else "Could not export logs", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1022,10 +1022,10 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun setAsWallpaper() {
-        val st = currentSettings()
-        val effective = st.effectiveStyle(this)
+        val settings = currentSettings()
+        val effective = settings.effectiveStyle(this)
         val provider = effective.keyProvider
-        val missingKey = !st.earth && provider != null && st.key(provider).isBlank()
+        val missingKey = !settings.earth && provider != null && settings.key(provider).isBlank()
 
         // Persist current choices so the picker preview and the wallpaper match what is on screen.
         persistSettings(force = true, notifyWallpaper = true)
