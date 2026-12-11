@@ -9,8 +9,8 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 - Weather providers are separate classes behind a common interface; the selected provider is
   still stored per profile (internal, no visible change).
 - Clearer variable and parameter names across the code base (internal, no visible change).
-- UI and rendering code reorganized into subpackages (`render`, `ui/widgets`, `ui/preview`) -
-  internal, no visible change.
+- UI and rendering code reorganized into subpackages (`render`, `ui/widgets`, `ui/preview`,
+  `ui/settings`) - internal, no visible change.
 
 ### Added
 - Behavior tests for the settings screen (page tabs, saved controls, destinations, full-screen

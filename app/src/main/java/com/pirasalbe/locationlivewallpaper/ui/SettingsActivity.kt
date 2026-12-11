@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -12,11 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -31,12 +28,10 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnLayout
-import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -68,10 +63,17 @@ import com.pirasalbe.locationlivewallpaper.data.Settings
 import com.pirasalbe.locationlivewallpaper.data.StyleSelection
 import com.pirasalbe.locationlivewallpaper.data.TempUnit
 import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
-import com.pirasalbe.locationlivewallpaper.tasker.TaskerReceiver
 import com.pirasalbe.locationlivewallpaper.ui.preview.WallpaperPreview
-import com.pirasalbe.locationlivewallpaper.ui.widgets.SliderRow
-import com.pirasalbe.locationlivewallpaper.ui.widgets.codeBlock
+import com.pirasalbe.locationlivewallpaper.ui.settings.buildConfigurationPage
+import com.pirasalbe.locationlivewallpaper.ui.settings.buildInfoPage
+import com.pirasalbe.locationlivewallpaper.ui.settings.buildOverlayPage
+import com.pirasalbe.locationlivewallpaper.ui.settings.buildPhotoPage
+import com.pirasalbe.locationlivewallpaper.ui.settings.buildSharedPage
+import com.pirasalbe.locationlivewallpaper.ui.settings.syncBackground
+import com.pirasalbe.locationlivewallpaper.ui.settings.syncKeysStatus
+import com.pirasalbe.locationlivewallpaper.ui.settings.syncLocationSection
+import com.pirasalbe.locationlivewallpaper.ui.settings.syncSections
+import com.pirasalbe.locationlivewallpaper.ui.settings.syncStyleMode
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dropdownField
 import java.util.Locale
@@ -85,7 +87,7 @@ class SettingsActivity : AppCompatActivity() {
             syncLocationSection()
             refreshWallpaper()
         }
-    private val foregroundPermissions =
+    internal val foregroundPermissions =
         registerForActivityResult(RequestMultiplePermissions()) {
             // Android 10+: background location must be requested separately, after foreground.
             if (Build.VERSION.SDK_INT >= 29) {
@@ -95,44 +97,44 @@ class SettingsActivity : AppCompatActivity() {
                 refreshWallpaper()
             }
         }
-    private val pickPhoto = registerForActivityResult(OpenDocument()) { uri -> uri?.let { importPhoto(it) } }
-    private val createBackup = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let { writeBackup(it) } }
-    private val openBackup = registerForActivityResult(OpenDocument()) { uri -> uri?.let { readBackup(it) } }
-    private val createLogs = registerForActivityResult(CreateDocument("text/plain")) { uri -> uri?.let { writeLogs(it) } }
+    internal val pickPhoto = registerForActivityResult(OpenDocument()) { uri -> uri?.let { importPhoto(it) } }
+    internal val createBackup = registerForActivityResult(CreateDocument("application/json")) { uri -> uri?.let { writeBackup(it) } }
+    internal val openBackup = registerForActivityResult(OpenDocument()) { uri -> uri?.let { readBackup(it) } }
+    internal val createLogs = registerForActivityResult(CreateDocument("text/plain")) { uri -> uri?.let { writeLogs(it) } }
 
-    private var earth = false
-    private var style = MapStyle.VOYAGER
-    private var styleSelection = StyleSelection.MANUAL
-    private var lightStyle = MapStyle.LIGHT
-    private var darkStyle = MapStyle.DARK
-    private var mapTheme = MapTheme.AUTO
-    private var cartoKey = ""
-    private var maptilerKey = ""
-    private var zoom = 1.6f
-    private var tilt = 15f
-    private var spin = 0f
-    private var clouds = true
-    private var refreshMin = 60
-    private var bgDim = 35
-    private var overlayDetails = OverlayDetails.AUTO
-    private var overlayStyle = OverlayStyle.MATERIAL
-    private var overlayPosition = OverlayPosition.BOTTOM_CENTER
-    private var overlayShowName = true
-    private var overlayShowCoords = true
-    private var overlayShowUpdated = true
-    private var overlayShowStyle = true
-    private var overlayOffsetX = 0
-    private var overlayOffsetY = 0
-    private var weatherEnabled = false
-    private var weatherProvider = WeatherProvider.OPEN_METEO
-    private var weatherUnit = TempUnit.CELSIUS
-    private var weatherPosition = OverlayPosition.TOP_END
-    private var weatherOffsetX = 0
-    private var weatherOffsetY = 0
-    private var weatherRefreshMin = 0
-    private var openWeatherKey = ""
-    private var googleWeatherKey = ""
-    private var refreshWithoutWallpaper = false
+    internal var earth = false
+    internal var style = MapStyle.VOYAGER
+    internal var styleSelection = StyleSelection.MANUAL
+    internal var lightStyle = MapStyle.LIGHT
+    internal var darkStyle = MapStyle.DARK
+    internal var mapTheme = MapTheme.AUTO
+    internal var cartoKey = ""
+    internal var maptilerKey = ""
+    internal var zoom = 1.6f
+    internal var tilt = 15f
+    internal var spin = 0f
+    internal var clouds = true
+    internal var refreshMin = 60
+    internal var bgDim = 35
+    internal var overlayDetails = OverlayDetails.AUTO
+    internal var overlayStyle = OverlayStyle.MATERIAL
+    internal var overlayPosition = OverlayPosition.BOTTOM_CENTER
+    internal var overlayShowName = true
+    internal var overlayShowCoords = true
+    internal var overlayShowUpdated = true
+    internal var overlayShowStyle = true
+    internal var overlayOffsetX = 0
+    internal var overlayOffsetY = 0
+    internal var weatherEnabled = false
+    internal var weatherProvider = WeatherProvider.OPEN_METEO
+    internal var weatherUnit = TempUnit.CELSIUS
+    internal var weatherPosition = OverlayPosition.TOP_END
+    internal var weatherOffsetX = 0
+    internal var weatherOffsetY = 0
+    internal var weatherRefreshMin = 0
+    internal var openWeatherKey = ""
+    internal var googleWeatherKey = ""
+    internal var refreshWithoutWallpaper = false
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var previewFrame: FrameLayout
@@ -146,44 +148,44 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Preview-only light/dark override for Auto system mode; null follows the system. */
     private var previewDark: Boolean? = null
-    private lateinit var tabs: TabLayout
-    private lateinit var pages: List<View>
-    private lateinit var bottomNav: BottomNavigationView
+    internal lateinit var tabs: TabLayout
+    internal lateinit var pages: List<View>
+    internal lateinit var bottomNav: BottomNavigationView
     private lateinit var pagesHost: FrameLayout
     private lateinit var profilesPage: LinearLayout
     private lateinit var settingsPage: View
     private lateinit var infoPage: View
     private var currentDestination = DEST_PROFILES
-    private lateinit var keysStatus: TextView
-    private lateinit var keysScroll: ScrollView
-    private lateinit var keyWarning: MaterialCardView
-    private lateinit var keyWarningText: TextView
-    private lateinit var cartoKeySection: LinearLayout
-    private lateinit var maptilerKeySection: LinearLayout
-    private lateinit var locationStatus: TextView
-    private lateinit var grantLocation: MaterialButton
+    internal lateinit var keysStatus: TextView
+    internal lateinit var keysScroll: ScrollView
+    internal lateinit var keyWarning: MaterialCardView
+    internal lateinit var keyWarningText: TextView
+    internal lateinit var cartoKeySection: LinearLayout
+    internal lateinit var maptilerKeySection: LinearLayout
+    internal lateinit var locationStatus: TextView
+    internal lateinit var grantLocation: MaterialButton
     private var previewNormalHeight = 0
     private var previewExpanded = false
 
     /** In-memory copy of the active profile's photo, so the preview shows it before import. */
-    private var previewBackdrop: Bitmap? = null
-    private var previewOwnsStoredPhoto = false
+    internal var previewBackdrop: Bitmap? = null
+    internal var previewOwnsStoredPhoto = false
     private lateinit var profileHeaderView: LinearLayout
 
-    private lateinit var modeGroup: MaterialButtonToggleGroup
-    private lateinit var bMap: MaterialButton
-    private lateinit var bEarth: MaterialButton
-    private lateinit var styleModeGroup: MaterialButtonToggleGroup
-    private lateinit var manualStyleSection: LinearLayout
-    private lateinit var lightStyleSection: LinearLayout
-    private lateinit var darkStyleSection: LinearLayout
-    private lateinit var mapSection: LinearLayout
-    private lateinit var earthSection: LinearLayout
-    private lateinit var cloudsSwitch: MaterialSwitch
-    private lateinit var photoInfo: TextView
-    private lateinit var removePhoto: MaterialButton
+    internal lateinit var modeGroup: MaterialButtonToggleGroup
+    internal lateinit var bMap: MaterialButton
+    internal lateinit var bEarth: MaterialButton
+    internal lateinit var styleModeGroup: MaterialButtonToggleGroup
+    internal lateinit var manualStyleSection: LinearLayout
+    internal lateinit var lightStyleSection: LinearLayout
+    internal lateinit var darkStyleSection: LinearLayout
+    internal lateinit var mapSection: LinearLayout
+    internal lateinit var earthSection: LinearLayout
+    internal lateinit var cloudsSwitch: MaterialSwitch
+    internal lateinit var photoInfo: TextView
+    internal lateinit var removePhoto: MaterialButton
 
-    private lateinit var preview: WallpaperPreview
+    internal lateinit var preview: WallpaperPreview
     private val ioExec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var saveRunnable: Runnable? = null
@@ -191,7 +193,7 @@ class SettingsActivity : AppCompatActivity() {
     private var loadedStamp = 0L
 
     /** Profile that was active when the photo picker was opened; the callback may arrive later. */
-    private var photoTargetProfileId: String? = null
+    internal var photoTargetProfileId: String? = null
 
     /** Last keyboard visibility reported by the inset listener, used to log transitions only. */
     private var imeVisible = false
@@ -511,745 +513,6 @@ class SettingsActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    // ---------------------------------------------------------------- pages
-
-    private fun buildConfigurationPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Mode", top = 0))
-        modeGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        bMap = toggleButton("Map")
-        bEarth = toggleButton("Earth")
-        modeGroup.addView(bMap)
-        modeGroup.addView(bEarth)
-        modeGroup.check(if (earth) bEarth.id else bMap.id)
-        content.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-
-        mapSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mapSection.addView(title("Map style"))
-        mapSection.addView(
-            body("Some styles need a free API key. Add keys in Keys & backup.")
-                .apply { setPadding(0, 0, 0, dp(4)) },
-        )
-
-        // Manual always uses one style; Auto system switches light/dark style with Android system mode.
-        styleModeGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        val modeManual = toggleButton("Manual")
-        val modeAuto = toggleButton("Auto system")
-        styleModeGroup.addView(modeManual)
-        styleModeGroup.addView(modeAuto)
-        styleModeGroup.check(if (styleSelection == StyleSelection.AUTO_SYSTEM) modeAuto.id else modeManual.id)
-        mapSection.addView(styleModeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        styleModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            styleSelection = if (checkedId == modeAuto.id) StyleSelection.AUTO_SYSTEM else StyleSelection.MANUAL
-            syncStyleMode()
-            schedulePreview()
-        }
-
-        manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        manualStyleSection.addView(
-            dropdownField(this, "Style", MapStyle.entries, { it.label }, style) {
-                style = it ?: style
-                schedulePreview()
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
-        )
-        mapSection.addView(manualStyleSection)
-
-        lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lightStyleSection.addView(title("Light style"))
-        lightStyleSection.addView(body("Used in Android light mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        lightStyleSection.addView(
-            dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyle) {
-                lightStyle = it ?: lightStyle
-                schedulePreview()
-            },
-        )
-        mapSection.addView(lightStyleSection)
-
-        darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        darkStyleSection.addView(title("Dark style"))
-        darkStyleSection.addView(body("Used in Android dark mode.").apply { setPadding(0, 0, 0, dp(4)) })
-        darkStyleSection.addView(
-            dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyle) {
-                darkStyle = it ?: darkStyle
-                schedulePreview()
-            },
-        )
-        mapSection.addView(darkStyleSection)
-
-        // Shown when the selected style needs a key that is still blank. Tapping it jumps to the
-        // key fields; the in-memory selection is kept (and saved) while switching tabs.
-        keyWarning =
-            MaterialCardView(this).apply {
-                radius = dp(16).toFloat()
-                cardElevation = 0f
-                isClickable = true
-                isFocusable = true
-                visibility = View.GONE
-                setCardBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorErrorContainer, 0))
-                setOnClickListener {
-                    persistSettings()
-                    bottomNav.selectedItemId = DEST_SETTINGS
-                }
-            }
-        keyWarningText =
-            TextView(this).apply {
-                setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-                setTextColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorOnErrorContainer, 0))
-                setPadding(dp(16), dp(12), dp(16), dp(12))
-            }
-        keyWarning.addView(keyWarningText)
-        mapSection.addView(
-            keyWarning,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(4)
-            },
-        )
-
-        mapSection.addView(title("Overlay theme"))
-        mapSection.addView(
-            body("Choose a light or dark pin/label overlay. “Match style” follows the effective map.")
-                .apply { setPadding(0, 0, 0, dp(4)) },
-        )
-        val themeGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        val themeAuto = toggleButton("Match style")
-        val themeLight = toggleButton("Light")
-        val themeDark = toggleButton("Dark")
-        themeGroup.addView(themeAuto)
-        themeGroup.addView(themeLight)
-        themeGroup.addView(themeDark)
-        themeGroup.check(
-            when (mapTheme) {
-                MapTheme.AUTO -> themeAuto.id
-                MapTheme.LIGHT -> themeLight.id
-                MapTheme.DARK -> themeDark.id
-            },
-        )
-        mapSection.addView(themeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        themeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            mapTheme =
-                when (checkedId) {
-                    themeLight.id -> MapTheme.LIGHT
-                    themeDark.id -> MapTheme.DARK
-                    else -> MapTheme.AUTO
-                }
-            schedulePreview()
-        }
-        content.addView(mapSection)
-
-        earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        earthSection.addView(title("Earth view"))
-        earthSection.addView(
-            SliderRow(
-                this,
-                "Zoom",
-                1f,
-                3f,
-                0.1f,
-                zoom,
-                "×",
-                format = { String.format(Locale.US, "%.1f", it) },
-            ) {
-                it?.let { value ->
-                    zoom = value
-                    schedulePreview()
-                }
-            },
-        )
-        earthSection.addView(
-            SliderRow(
-                this,
-                "Tilt (up / down)",
-                0f,
-                50f,
-                1f,
-                tilt,
-                "°",
-                format = { it.roundToInt().toString() },
-            ) {
-                it?.let { value ->
-                    tilt = value
-                    schedulePreview()
-                }
-            },
-        )
-        earthSection.addView(
-            SliderRow(
-                this,
-                "Rotate (left / right)",
-                -70f,
-                70f,
-                1f,
-                spin,
-                "°",
-                format = { it.roundToInt().toString() },
-            ) {
-                it?.let { value ->
-                    spin = value
-                    schedulePreview()
-                }
-            },
-        )
-        cloudsSwitch =
-            MaterialSwitch(this).apply {
-                text = "Show clouds / weather imagery"
-                isChecked = clouds
-            }
-        earthSection.addView(cloudsSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        content.addView(earthSection)
-
-        content.addView(
-            SliderRow(
-                this,
-                "Refresh interval",
-                Prefs.REFRESH_MIN.toFloat(),
-                Prefs.REFRESH_MAX.toFloat(),
-                Prefs.REFRESH_STEP.toFloat(),
-                refreshMin.toFloat(),
-                "min",
-                format = { it.roundToInt().toString() },
-            ) {
-                it?.let { value ->
-                    refreshMin = value.roundToInt()
-                    schedulePreview()
-                }
-            },
-        )
-        content.addView(
-            body(
-                "The wallpaper re-renders when it becomes visible and on this interval while visible. On Battery Saver, refreshes are" +
-                    "limited to at most once every 4 hours. Longer intervals use less battery.",
-            )
-                .apply { setPadding(0, dp(4), 0, 0) },
-        )
-
-        content.addView(
-            body("Changes are saved automatically. Use Set wallpaper to choose this live wallpaper.")
-                .apply {
-                    setPadding(0, dp(24), 0, 0)
-                    alpha = 0.6f
-                },
-        )
-
-        return pageScroll(content)
-    }
-
-    private fun buildPhotoPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Background photo", top = 0))
-        photoInfo = body("")
-        content.addView(photoInfo)
-        val choosePhoto =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Choose photo"
-                setOnClickListener {
-                    photoTargetProfileId = Prefs.activeProfileId(this@SettingsActivity)
-                    runCatching { pickPhoto.launch(arrayOf("image/*")) }
-                        .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
-                }
-            }
-        content.addView(choosePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        removePhoto =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Remove photo"
-                setOnClickListener {
-                    Background.clear(this@SettingsActivity)
-                    previewBackdrop = null
-                    previewOwnsStoredPhoto = false
-                    Prefs.setProfilePhoto(this@SettingsActivity, Prefs.activeProfileId(this@SettingsActivity), null)
-                    WallpaperBus.colorsChanged?.invoke()
-                    syncBackground()
-                    schedulePreview()
-                    refreshWallpaper()
-                }
-            }
-        content.addView(removePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(
-            SliderRow(
-                this,
-                "Photo dimming",
-                0f,
-                Prefs.BG_DIM_MAX.toFloat(),
-                5f,
-                bgDim.toFloat(),
-                "%",
-                format = { it.roundToInt().toString() },
-            ) {
-                it?.let { value ->
-                    bgDim = value.roundToInt()
-                    schedulePreview()
-                }
-            },
-        )
-        content.addView(
-            body(
-                "The photo is drawn first, then map tiles are blended over it: light styles use multiply, dark styles use screen." +
-                    "Satellite imagery stays opaque. Changing the photo also refreshes the system Material You colors; changing the map" +
-                    "style does not.",
-            )
-                .apply { setPadding(0, dp(4), 0, 0) },
-        )
-
-        return pageScroll(content)
-    }
-
-    private fun buildOverlayPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Location details", top = 0))
-        content.addView(body("The pin always stays in the center. These options control the details box next to it."))
-
-        content.addView(label("When to show"))
-        val detailsGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        val dAuto = toggleButton("Auto")
-        val dAlways = toggleButton("Always")
-        val dNever = toggleButton("Never")
-        detailsGroup.addView(dAuto)
-        detailsGroup.addView(dAlways)
-        detailsGroup.addView(dNever)
-        detailsGroup.check(
-            when (overlayDetails) {
-                OverlayDetails.AUTO -> dAuto.id
-                OverlayDetails.ALWAYS -> dAlways.id
-                OverlayDetails.NEVER -> dNever.id
-            },
-        )
-        // Options that only matter while the details box can be shown.
-        val detailsOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        fun syncDetailsOptions() {
-            detailsOptions.visibility = if (overlayDetails == OverlayDetails.NEVER) View.GONE else View.VISIBLE
-        }
-
-        detailsGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            overlayDetails =
-                when (checkedId) {
-                    dAlways.id -> OverlayDetails.ALWAYS
-                    dNever.id -> OverlayDetails.NEVER
-                    else -> OverlayDetails.AUTO
-                }
-            syncDetailsOptions()
-            schedulePreview()
-        }
-        content.addView(detailsGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        content.addView(body("Auto hides the box on small screens. A missing API key is always shown."))
-
-        content.addView(detailsOptions)
-        detailsOptions.addView(label("Style"))
-        val styleGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        val sMaterial = toggleButton("Material")
-        val sSolid = toggleButton("Solid")
-        styleGroup.addView(sMaterial)
-        styleGroup.addView(sSolid)
-        styleGroup.check(if (overlayStyle == OverlayStyle.SOLID) sSolid.id else sMaterial.id)
-        styleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            overlayStyle = if (checkedId == sSolid.id) OverlayStyle.SOLID else OverlayStyle.MATERIAL
-            schedulePreview()
-        }
-        detailsOptions.addView(styleGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-
-        detailsOptions.addView(label("Position"))
-        detailsOptions.addView(
-            dropdownField(this, "Position", OverlayPosition.entries, { it.label }, overlayPosition) {
-                overlayPosition = it ?: overlayPosition
-                schedulePreview()
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
-        )
-
-        detailsOptions.addView(label("Lines"))
-        detailsOptions.addView(
-            switchRow("Place name", overlayShowName) {
-                overlayShowName = it
-                schedulePreview()
-            },
-        )
-        detailsOptions.addView(
-            switchRow("Coordinates", overlayShowCoords) {
-                overlayShowCoords = it
-                schedulePreview()
-            },
-        )
-        detailsOptions.addView(
-            switchRow("Updated time", overlayShowUpdated) {
-                overlayShowUpdated = it
-                schedulePreview()
-            },
-        )
-        detailsOptions.addView(
-            switchRow("Map style", overlayShowStyle) {
-                overlayShowStyle = it
-                schedulePreview()
-            },
-        )
-        detailsOptions.addView(body("Updated time and map style share one line; each can be turned off on its own."))
-
-        detailsOptions.addView(label("Fine position (details box)"))
-        detailsOptions.addView(
-            SliderRow(
-                this,
-                "Horizontal offset",
-                -100f,
-                100f,
-                5f,
-                overlayOffsetX.toFloat(),
-                "dp",
-                format = { it.roundToInt().toString() },
-            ) {
-                overlayOffsetX = it?.roundToInt() ?: 0
-                schedulePreview()
-            },
-        )
-        detailsOptions.addView(
-            SliderRow(
-                this,
-                "Vertical offset",
-                -100f,
-                100f,
-                5f,
-                overlayOffsetY.toFloat(),
-                "dp",
-                format = { it.roundToInt().toString() },
-            ) {
-                overlayOffsetY = it?.roundToInt() ?: 0
-                schedulePreview()
-            },
-        )
-
-        content.addView(title("Weather"))
-        content.addView(body("A second overlay with the current weather icon and temperature, placed independently from the details box."))
-        val weatherOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        fun syncWeatherOptions() {
-            weatherOptions.visibility = if (weatherEnabled) View.VISIBLE else View.GONE
-        }
-        content.addView(
-            switchRow("Show weather", weatherEnabled) {
-                weatherEnabled = it
-                syncWeatherOptions()
-                schedulePreview()
-            },
-        )
-        content.addView(weatherOptions)
-        weatherOptions.addView(label("Provider"))
-        weatherOptions.addView(
-            dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider) {
-                weatherProvider = it ?: weatherProvider
-                schedulePreview()
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
-        )
-        weatherOptions.addView(body("Open-Meteo is free and needs no key. OpenWeatherMap needs an API key in Map & Location."))
-        weatherOptions.addView(label("Temperature unit"))
-        val unitGroup =
-            MaterialButtonToggleGroup(this).apply {
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-        val unitC = toggleButton("°C")
-        val unitF = toggleButton("°F")
-        unitGroup.addView(unitC)
-        unitGroup.addView(unitF)
-        unitGroup.check(if (weatherUnit == TempUnit.FAHRENHEIT) unitF.id else unitC.id)
-        unitGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            weatherUnit = if (checkedId == unitF.id) TempUnit.FAHRENHEIT else TempUnit.CELSIUS
-            schedulePreview()
-        }
-        weatherOptions.addView(unitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        val weatherRefreshRow =
-            SliderRow(
-                this,
-                "Weather refresh interval",
-                Prefs.REFRESH_MIN.toFloat(),
-                Prefs.REFRESH_MAX.toFloat(),
-                Prefs.REFRESH_STEP.toFloat(),
-                (if (weatherRefreshMin > 0) weatherRefreshMin else refreshMin).toFloat(),
-                "min",
-                format = { it.roundToInt().toString() },
-            ) {
-                it?.let { value ->
-                    weatherRefreshMin = value.roundToInt()
-                    schedulePreview()
-                }
-            }
-        weatherRefreshRow.visibility = if (weatherRefreshMin == 0) View.GONE else View.VISIBLE
-        val followWeather =
-            switchRow("Refresh weather with location", weatherRefreshMin == 0) { follow ->
-                weatherRefreshMin = if (follow) 0 else weatherRefreshRow.value()?.roundToInt() ?: Prefs.REFRESH_MIN
-                weatherRefreshRow.visibility = if (follow) View.GONE else View.VISIBLE
-                schedulePreview()
-            }
-        weatherOptions.addView(followWeather, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        weatherOptions.addView(weatherRefreshRow)
-        weatherOptions.addView(
-            body(
-                "When following, weather updates together with the location refresh. Turn the switch off to set a separate rate. Battery" +
-                    "Saver limits both to once every 4 hours.",
-            ),
-        )
-        weatherOptions.addView(label("Position"))
-        weatherOptions.addView(
-            dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
-                weatherPosition = it ?: weatherPosition
-                schedulePreview()
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
-        )
-        weatherOptions.addView(
-            SliderRow(
-                this,
-                "Horizontal offset",
-                -100f,
-                100f,
-                5f,
-                weatherOffsetX.toFloat(),
-                "dp",
-                format = { it.roundToInt().toString() },
-            ) {
-                weatherOffsetX = it?.roundToInt() ?: 0
-                schedulePreview()
-            },
-        )
-        weatherOptions.addView(
-            SliderRow(
-                this,
-                "Vertical offset",
-                -100f,
-                100f,
-                5f,
-                weatherOffsetY.toFloat(),
-                "dp",
-                format = { it.roundToInt().toString() },
-            ) {
-                weatherOffsetY = it?.roundToInt() ?: 0
-                schedulePreview()
-            },
-        )
-
-        syncDetailsOptions()
-        syncWeatherOptions()
-        return pageScroll(content)
-    }
-
-    private fun buildMapSettingsPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Location", top = 0))
-        locationStatus = body("")
-        content.addView(locationStatus.apply { setPadding(0, 0, 0, dp(4)) })
-        grantLocation =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Grant location access (incl. background)"
-                setOnClickListener {
-                    foregroundPermissions.launch(
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                    )
-                }
-            }
-        content.addView(grantLocation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(
-            switchRow(
-                "Allow refresh when wallpaper isn't detected",
-                refreshWithoutWallpaper,
-            ) {
-                refreshWithoutWallpaper = it
-                schedulePreview()
-            },
-        )
-        content.addView(
-            body(
-                "Required for lock-screen-only setups: the system doesn't report the live wallpaper there, so Tasker refreshes would" +
-                    "otherwise be skipped. Leave off to avoid needless location updates when the wallpaper isn't applied.",
-            ),
-        )
-        syncLocationSection()
-
-        content.addView(title("API keys"))
-        keysStatus = body("")
-        content.addView(keysStatus.apply { setPadding(0, 0, 0, dp(4)) })
-
-        cartoKeySection =
-            keyProviderSection(KeyProvider.CARTO, cartoKey) {
-                cartoKey = it
-                schedulePreview()
-            }
-        content.addView(cartoKeySection)
-        maptilerKeySection =
-            keyProviderSection(KeyProvider.MAPTILER, maptilerKey) {
-                maptilerKey = it
-                schedulePreview()
-            }
-        content.addView(maptilerKeySection)
-
-        content.addView(
-            weatherKeySection(
-                "Weather API key (OpenWeatherMap)",
-                "OpenWeatherMap API key",
-                "Create a free OpenWeatherMap key",
-                "https://home.openweathermap.org/api_keys",
-                "Only needed when the weather overlay uses OpenWeatherMap. Create a free account and key at openweathermap.org, then" +
-                    "paste it here. Open-Meteo needs no key.",
-                openWeatherKey,
-            ) { openWeatherKey = it },
-        )
-        content.addView(
-            weatherKeySection(
-                "Weather API key (Google)",
-                "Google Weather API key",
-                "Create a Google Maps Platform key",
-                "https://console.cloud.google.com/google/maps-apis/credentials",
-                "Only needed when the weather overlay uses Google Weather. In Google Cloud, enable the Weather API, create an API key," +
-                    "restrict it to this app, then paste it here.",
-                googleWeatherKey,
-            ) { googleWeatherKey = it },
-        )
-
-        return pageScroll(content).also { keysScroll = it }
-    }
-
-    private fun buildAdvancedPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Backup", top = 0))
-        content.addView(
-            body(
-                "Export or import your styles, API keys, and options. The file contains your API keys in plain text, so keep it private." +
-                    "The background photo is not included.",
-            )
-                .apply { setPadding(0, 0, 0, dp(4)) },
-        )
-        val export =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Export configuration"
-                setOnClickListener { createBackup.launch(ConfigIO.exportFileName()) }
-            }
-        content.addView(export, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        val importButton =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Import configuration"
-                setOnClickListener { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
-            }
-        content.addView(importButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-
-        content.addView(title("Tasker"))
-        content.addView(
-            body(
-                "Tasker can switch the wallpaper to any saved profile with the Location Live Wallpaper plug-in action. In Tasker, add" +
-                    "Plugin → Location Live Wallpaper, then pick a profile (and optionally force a location refresh). A second action," +
-                    "Refresh location, only updates the position. API keys stay in the app.",
-            ),
-        )
-
-        content.addView(title("Manual intent"))
-        content.addView(body("Advanced automation can send:"))
-        content.addView(
-            codeBlock(
-                this,
-                "Action: ${TaskerReceiver.ACTION_SET}\n" +
-                    "Package: com.pirasalbe.locationlivewallpaper\n" +
-                    "Extras: style, earth, map_theme, bg_dim,\n" +
-                    "photo, clear_photo, refresh, …",
-            ),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
-        )
-
-        content.addView(title("Debug"))
-        val debugSwitch =
-            MaterialSwitch(this).apply {
-                text = "Debug logging"
-                isChecked = Prefs.debug(this@SettingsActivity)
-            }
-        content.addView(debugSwitch)
-        content.addView(
-            body(
-                "Records detailed diagnostics for photo import, rendering and Tasker. Warnings, errors and crashes are always recorded," +
-                    "even with this off.",
-            ),
-        )
-        debugSwitch.setOnCheckedChangeListener { _, checked ->
-            Prefs.setDebug(this@SettingsActivity, checked)
-            AppLog.d("Settings", if (checked) "Debug logging enabled" else "Debug logging disabled")
-        }
-        val exportLogs =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Export logs"
-                setOnClickListener { createLogs.launch("location-live-wallpaper-logs.txt") }
-            }
-        content.addView(exportLogs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        content.addView(
-            body(
-                "The file contains device info, the current settings (API keys only as set/not set) and the log, including the previous" +
-                    "crash if the app stopped unexpectedly.",
-            ),
-        )
-
-        return pageScroll(content)
-    }
-
-    private fun buildInfoPage(): ScrollView {
-        val content = pageContent()
-
-        content.addView(title("Location Live Wallpaper", big = true))
-        content.addView(body("A live wallpaper that shows your location on a map or the Earth, optionally over your own photo."))
-        content.addView(
-            body("Version ${appVersion()} · GPL-3.0-or-later")
-                .apply { setPadding(0, dp(8), 0, 0) },
-        )
-
-        val github =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "View on GitHub"
-                setIconResource(R.drawable.ic_open_in_new)
-                setOnClickListener { openUrl("https://github.com/pirasalbe/location-live-wallpaper") }
-            }
-        content.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        content.addView(
-            body("https://github.com/pirasalbe/location-live-wallpaper")
-                .apply {
-                    setPadding(0, dp(8), 0, 0)
-                    alpha = 0.6f
-                },
-        )
-
-        content.addView(
-            body(
-                "Map imagery is provided by CARTO, MapTiler, Esri, OpenTopoMap and NASA GIBS. Check each provider's terms before" +
-                    "redistributing the app.",
-            )
-                .apply { setPadding(0, dp(16), 0, 0) },
-        )
-
-        return pageScroll(content)
-    }
-
     // ---------------------------------------------------------------- destinations
 
     private fun showDestination(id: Int) {
@@ -1257,44 +520,6 @@ class SettingsActivity : AppCompatActivity() {
         profilesPage.visibility = if (id == DEST_PROFILES) View.VISIBLE else View.GONE
         settingsPage.visibility = if (id == DEST_SETTINGS) View.VISIBLE else View.GONE
         infoPage.visibility = if (id == DEST_INFO) View.VISIBLE else View.GONE
-    }
-
-    /** Shared (global) settings hosted by the Settings destination: API keys, location, backup, debug. */
-    private fun buildSharedPage(): View {
-        val root =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
-            }
-        val sharedTabs =
-            TabLayout(this).apply {
-                tabMode = TabLayout.MODE_FIXED
-                tabGravity = TabLayout.GRAVITY_FILL
-                addTab(newTab().setText("Settings"))
-                addTab(newTab().setText("Advanced"))
-            }
-        root.addView(sharedTabs, LinearLayout.LayoutParams(-1, -2))
-
-        val contentFrame = FrameLayout(this)
-        val sharedPages = listOf(buildMapSettingsPage(), buildAdvancedPage())
-        sharedPages.forEach { contentFrame.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        sharedPages.forEachIndexed { index, page -> page.visibility = if (index == 0) View.VISIBLE else View.GONE }
-        root.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        sharedTabs.addOnTabSelectedListener(
-            object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) {
-                    sharedPages.forEachIndexed { index, page ->
-                        page.visibility = if (index == tab.position) View.VISIBLE else View.GONE
-                    }
-                }
-
-                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-                override fun onTabReselected(tab: TabLayout.Tab) = Unit
-            },
-        )
-        return root
     }
 
     /** Profile picker and its actions; selecting a profile activates it. */
@@ -1468,131 +693,6 @@ class SettingsActivity : AppCompatActivity() {
             }
         }.onFailure { AppLog.w("Settings", "Could not decode the profile photo for the preview", it) }.getOrNull()
 
-    private fun pageContent() =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(96))
-        }
-
-    private fun pageScroll(content: LinearLayout) =
-        ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            addView(content)
-        }
-
-    private fun title(
-        t: String,
-        big: Boolean = false,
-        top: Int = 20,
-    ) = TextView(this).apply {
-        text = t
-        setTextAppearance(if (big) M.style.TextAppearance_Material3_HeadlineMedium else M.style.TextAppearance_Material3_TitleMedium)
-        setPadding(0, dp(if (big) 0 else top), 0, dp(4))
-    }
-
-    private fun body(content: String) =
-        TextView(this).apply {
-            text = content
-            setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
-            alpha = 0.72f
-        }
-
-    private fun toggleButton(content: String) =
-        MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId()
-            text = content
-        }
-
-    private fun label(content: String) =
-        TextView(this).apply {
-            text = content
-            setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
-            setPadding(0, dp(16), 0, dp(4))
-        }
-
-    private fun switchRow(
-        text: String,
-        checked: Boolean,
-        onChange: (Boolean) -> Unit,
-    ) = MaterialSwitch(this).apply {
-        this.text = text
-        isChecked = checked
-        setOnCheckedChangeListener { _, value -> onChange(value) }
-    }
-
-    /** Password-style API key field with a link button, used by the weather providers. */
-    private fun weatherKeySection(
-        headingText: String,
-        hintText: String,
-        buttonText: String,
-        url: String,
-        instructions: String,
-        initial: String,
-        onChanged: (String) -> Unit,
-    ): LinearLayout {
-        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        section.addView(title(headingText))
-        val box =
-            TextInputLayout(this).apply {
-                hint = hintText
-                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-                endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-            }
-        val input =
-            TextInputEditText(this).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                imeOptions = EditorInfo.IME_ACTION_DONE
-                setText(initial)
-            }
-        box.addView(input)
-        section.addView(box)
-        section.addView(body(instructions).apply { setPadding(0, dp(8), 0, 0) })
-        val button =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = buttonText
-                setOnClickListener { openUrl(url) }
-            }
-        section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        input.doAfterTextChanged {
-            onChanged(it?.toString() ?: "")
-            schedulePreview()
-        }
-        return section
-    }
-
-    private fun keyProviderSection(
-        provider: KeyProvider,
-        initial: String,
-        onChanged: (String) -> Unit,
-    ): LinearLayout {
-        val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        section.addView(title(provider.label))
-        val box =
-            TextInputLayout(this).apply {
-                hint = provider.hint
-                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-                endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
-            }
-        val input =
-            TextInputEditText(this).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                imeOptions = EditorInfo.IME_ACTION_DONE
-                setText(initial)
-            }
-        box.addView(input)
-        section.addView(box)
-        section.addView(body(provider.instructions).apply { setPadding(0, dp(8), 0, 0) })
-        val button =
-            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = provider.button
-                setOnClickListener { openUrl(provider.keyUrl) }
-            }
-        section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        input.doAfterTextChanged { onChanged(it?.toString() ?: "") }
-        return section
-    }
-
     // ---------------------------------------------------------------- state
 
     private fun currentSettings() =
@@ -1615,36 +715,22 @@ class SettingsActivity : AppCompatActivity() {
             refreshWithoutWallpaper = refreshWithoutWallpaper,
         )
 
-    private fun effectiveStyle(): MapStyle =
+    internal fun effectiveStyle(): MapStyle =
         when (styleSelection) {
             StyleSelection.MANUAL -> style
             // In auto mode the preview switch overrides the system theme without being saved.
             StyleSelection.AUTO_SYSTEM -> if (previewDark ?: Prefs.isSystemDark(this)) darkStyle else lightStyle
         }
 
-    private fun keyFor(provider: KeyProvider?) =
+    internal fun keyFor(provider: KeyProvider?) =
         when (provider) {
             KeyProvider.CARTO -> cartoKey
             KeyProvider.MAPTILER -> maptilerKey
             null -> ""
         }
 
-    private fun syncSections() {
-        mapSection.visibility = if (earth) View.GONE else View.VISIBLE
-        earthSection.visibility = if (earth) View.VISIBLE else View.GONE
-        updatePreviewThemeFab()
-    }
-
-    private fun syncStyleMode() {
-        val auto = styleSelection == StyleSelection.AUTO_SYSTEM
-        manualStyleSection.visibility = if (auto) View.GONE else View.VISIBLE
-        lightStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
-        darkStyleSection.visibility = if (auto) View.VISIBLE else View.GONE
-        updatePreviewThemeFab()
-    }
-
     /** Light/dark preview switch, only useful in Auto system map mode. */
-    private fun updatePreviewThemeFab() {
+    internal fun updatePreviewThemeFab() {
         if (!::previewThemeFab.isInitialized || !::tabs.isInitialized) return
         val show = styleSelection == StyleSelection.AUTO_SYSTEM && !earth && tabs.selectedTabPosition != 4
         previewThemeFab.visibility = if (show) View.VISIBLE else View.GONE
@@ -1654,95 +740,12 @@ class SettingsActivity : AppCompatActivity() {
         previewThemeFab.contentDescription = if (dark) "Preview light style" else "Preview dark style"
     }
 
-    private fun missingKeyProviders(): List<KeyProvider> {
-        if (earth) return emptyList()
-        val providers =
-            if (styleSelection == StyleSelection.MANUAL) {
-                listOfNotNull(style.keyProvider)
-            } else {
-                listOfNotNull(lightStyle.keyProvider, darkStyle.keyProvider)
-            }
-        return providers.distinct().filter { keyFor(it).isBlank() }
-    }
-
-    private fun syncKeysStatus() {
-        val missing = missingKeyProviders()
-        if (::keyWarning.isInitialized) {
-            keyWarning.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
-            if (missing.isNotEmpty()) {
-                val list = missing.joinToString(" and ") { it.label }
-                keyWarningText.text =
-                    if (missing.size == 1) {
-                        "API key needed. This style needs a $list key. Tap to open Keys & backup."
-                    } else {
-                        "API keys needed. The selected styles need $list keys. Tap to open Keys & backup."
-                    }
-            }
-        }
-        if (!::keysStatus.isInitialized) return
-        keysStatus.text =
-            when {
-                earth -> "Earth mode does not need an API key."
-                missing.isNotEmpty() -> "The selected style needs a ${missing.joinToString(" and ") { it.label }} key."
-                else ->
-                    effectiveStyle().keyProvider?.let { "The selected style uses the ${it.label} key." }
-                        ?: "The selected style does not need an API key."
-            }
-        keysStatus.alpha = if (missing.isNotEmpty()) 1f else 0.72f
-    }
-
-    private fun scrollToFirstMissingKey() {
-        if (!::keysScroll.isInitialized) return
-        val target =
-            when (missingKeyProviders().firstOrNull()) {
-                KeyProvider.CARTO -> if (::cartoKeySection.isInitialized) cartoKeySection else null
-                KeyProvider.MAPTILER -> if (::maptilerKeySection.isInitialized) maptilerKeySection else null
-                null -> null
-            } ?: return
-        keysScroll.post {
-            keysScroll.smoothScrollTo(0, (target.top - dp(8)).coerceAtLeast(0))
-        }
-    }
-
-    private fun hasLocationPermission(): Boolean {
-        val fine =
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-        val background =
-            Build.VERSION.SDK_INT < 29 ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-        return fine && background
-    }
-
-    /** The grant button is only shown while something is missing; otherwise a short status is enough. */
-    private fun syncLocationSection() {
-        if (!::locationStatus.isInitialized) return
-        if (hasLocationPermission()) {
-            locationStatus.text = "Location access granted."
-            locationStatus.alpha = 0.72f
-            grantLocation.visibility = View.GONE
-        } else {
-            locationStatus.text = "The wallpaper needs location access to show your position. Background access lets it refresh while" +
-                "the wallpaper is visible."
-            locationStatus.alpha = 0.72f
-            grantLocation.visibility = View.VISIBLE
-        }
-    }
-
-    private fun syncBackground() {
-        val has = Background.has(this)
-        photoInfo.text = if (has) "A photo is used behind the map." else "No photo yet. Pick one to use it behind the map."
-        photoInfo.alpha = 0.72f
-        removePhoto.isEnabled = has
-    }
-
-    private fun refreshWallpaper() {
+    internal fun refreshWallpaper() {
         WallpaperBus.request()
         schedulePreview()
     }
 
-    private fun schedulePreview() {
+    internal fun schedulePreview() {
         updatePreviewLabel()
         syncKeysStatus()
         scheduleAutoSave()
@@ -1780,7 +783,7 @@ class SettingsActivity : AppCompatActivity() {
         main.postDelayed(runnable, 600)
     }
 
-    private fun persistSettings(
+    internal fun persistSettings(
         force: Boolean = false,
         notifyWallpaper: Boolean = false,
     ) {
@@ -2049,14 +1052,14 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun appVersion(): String =
+    internal fun appVersion(): String =
         try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         } catch (_: Exception) {
             "?"
         }
 
-    private fun openUrl(url: String?) {
+    internal fun openUrl(url: String?) {
         if (url.isNullOrBlank()) return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -2067,7 +1070,20 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private companion object {
+    // The page extensions cannot use `::property.isInitialized` on another class, so they ask here.
+    internal fun keyWarningReady() = ::keyWarning.isInitialized
+
+    internal fun keysStatusReady() = ::keysStatus.isInitialized
+
+    internal fun keysScrollReady() = ::keysScroll.isInitialized
+
+    internal fun cartoKeySectionReady() = ::cartoKeySection.isInitialized
+
+    internal fun maptilerKeySectionReady() = ::maptilerKeySection.isInitialized
+
+    internal fun locationStatusReady() = ::locationStatus.isInitialized
+
+    internal companion object {
         const val KEY_PREVIEW_EXPANDED = "previewExpanded"
 
         /** Bottom navigation destinations. */
