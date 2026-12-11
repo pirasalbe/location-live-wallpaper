@@ -46,12 +46,12 @@ object Net {
         return synchronized(lock) {
             file.parentFile?.mkdirs()
             if (file.exists() && System.currentTimeMillis() - file.lastModified() < maxAgeMs) return file
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            if (download(url, tmp)) {
-                if (tmp.renameTo(file)) return file
+            val tempFile = File(file.parentFile, file.name + ".tempFile")
+            if (download(url, tempFile)) {
+                if (tempFile.renameTo(file)) return file
                 file.delete()
-                if (tmp.renameTo(file)) return file
-                tmp.delete()
+                if (tempFile.renameTo(file)) return file
+                tempFile.delete()
             }
             file.takeIf { it.exists() }
         }

@@ -27,11 +27,11 @@ object Profiles {
         Prefs.setActiveProfile(context, id)
         val uri = profile.photoUri
         if (uri != null) {
-            val ok =
+            val loaded =
                 runCatching { Background.import(context, Uri.parse(uri)) }
                     .onFailure { AppLog.w("Profiles", "activate: photo import failed for '${profile.name}'", it) }
                     .getOrDefault(false)
-            if (ok) {
+            if (loaded) {
                 // The backdrop can belong to one profile at a time.
                 Prefs.ownPhoto(context, profile.id)
                 AppLog.d("Profiles", "activate: photo loaded for '${profile.name}'")

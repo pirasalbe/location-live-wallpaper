@@ -266,12 +266,12 @@ object Prefs {
     private fun prefix(id: String) = if (id == DEFAULT_PROFILE_ID) "" else "p_${id}_"
 
     fun profiles(context: Context): List<Profile> {
-        val raw = sp(context).getString("profiles", null) ?: return migrateProfile(context)
+        val rawProfiles = sp(context).getString("profiles", null) ?: return migrateProfile(context)
         val parsed =
             runCatching {
-                val arr = JSONArray(raw)
-                (0 until arr.length()).map { i ->
-                    val entry = arr.getJSONObject(i)
+                val profilesJson = JSONArray(rawProfiles)
+                (0 until profilesJson.length()).map { i ->
+                    val entry = profilesJson.getJSONObject(i)
                     Profile(
                         id = entry.getString("id"),
                         name = entry.getString("name"),
@@ -295,9 +295,9 @@ object Prefs {
         context: Context,
         list: List<Profile>,
     ) {
-        val arr = JSONArray()
+        val profilesJson = JSONArray()
         list.forEach { prof ->
-            arr.put(
+            profilesJson.put(
                 JSONObject()
                     .put("id", prof.id)
                     .put("name", prof.name)
@@ -305,7 +305,7 @@ object Prefs {
                     .put("photoOwned", prof.photoOwned),
             )
         }
-        sp(context).edit().putString("profiles", arr.toString()).apply()
+        sp(context).edit().putString("profiles", profilesJson.toString()).apply()
     }
 
     fun activeProfileId(context: Context): String {
@@ -447,9 +447,9 @@ object Prefs {
     ): String {
         val base = wanted.trim().ifBlank { "Profile" }
         if (existing.none { it.name == base }) return base
-        var i = 2
-        while (existing.any { it.name == "$base $i" }) i++
-        return "$base $i"
+        var suffix = 2
+        while (existing.any { it.name == "$base $suffix" }) suffix++
+        return "$base $suffix"
     }
 
     // ------------------------------------------------------------------ settings

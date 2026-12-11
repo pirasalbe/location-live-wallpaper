@@ -22,10 +22,10 @@ object Loc {
             .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
     fun stored(context: Context): Fix? {
-        val sp = Prefs.sp(context)
-        val lat = sp.getString("lat", null)?.toDoubleOrNull() ?: return null
-        val lon = sp.getString("lon", null)?.toDoubleOrNull() ?: return null
-        return Fix(lat, lon, sp.getString("name", "") ?: "", sp.getLong("t", 0))
+        val prefs = Prefs.sp(context)
+        val lat = prefs.getString("lat", null)?.toDoubleOrNull() ?: return null
+        val lon = prefs.getString("lon", null)?.toDoubleOrNull() ?: return null
+        return Fix(lat, lon, prefs.getString("name", "") ?: "", prefs.getLong("t", 0))
     }
 
     /** Returns the freshest fix it can get cheaply, then falls back to the last one stored. */
@@ -46,12 +46,12 @@ object Loc {
         location: Location,
         previous: Fix?,
     ): Fix {
-        val sp = Prefs.sp(context)
-        var name = sp.getString("name", "") ?: ""
+        val prefs = Prefs.sp(context)
+        var name = prefs.getString("name", "") ?: ""
         val moved = previous == null || distance(previous.lat, previous.lon, location.latitude, location.longitude) > 300
         if (moved || name.isBlank()) geocode(context, location.latitude, location.longitude)?.let { name = it }
         val time = location.time.takeIf { it > 0 } ?: System.currentTimeMillis()
-        sp.edit()
+        prefs.edit()
             .putString("lat", "${location.latitude}")
             .putString("lon", "${location.longitude}")
             .putLong("t", time)
@@ -77,7 +77,7 @@ object Loc {
         ) {
             return null
         }
-        val lm = context.getSystemService(LocationManager::class.java) ?: return null
+        val locationManager = context.getSystemService(LocationManager::class.java) ?: return null
         val providers =
             listOf(
                 LocationManager.GPS_PROVIDER,
@@ -86,7 +86,7 @@ object Loc {
             )
         var best: Location? = null
         for (provider in providers) {
-            val location = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
+            val location = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull() ?: continue
             if (location.time > (best?.time ?: Long.MIN_VALUE)) best = location
         }
         return best
@@ -100,21 +100,21 @@ object Loc {
         ) {
             return null
         }
-        val lm = context.getSystemService(LocationManager::class.java) ?: return null
+        val locationManager = context.getSystemService(LocationManager::class.java) ?: return null
         val providers =
             listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+                .filter { runCatching { locationManager.isProviderEnabled(it) }.getOrDefault(false) }
         for (provider in providers) {
             val latch = CountDownLatch(1)
             var result: Location? = null
-            val ok =
+            val requested =
                 runCatching {
-                    lm.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { location ->
+                    locationManager.getCurrentLocation(provider, null, ContextCompat.getMainExecutor(context)) { location ->
                         result = location
                         latch.countDown()
                     }
                 }.isSuccess
-            if (!ok) continue
+            if (!requested) continue
             runCatching { latch.await(8, TimeUnit.SECONDS) }
             result?.let { return it }
         }

@@ -1961,8 +1961,8 @@ class SettingsActivity : AppCompatActivity() {
         ioExec.execute {
             val ok =
                 runCatching {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(ConfigIO.export(applicationContext).toByteArray())
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(ConfigIO.export(applicationContext).toByteArray())
                     } != null
                 }.getOrDefault(false)
             main.post {
@@ -1976,8 +1976,8 @@ class SettingsActivity : AppCompatActivity() {
         ioExec.execute {
             val ok =
                 runCatching {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(AppLog.export(applicationContext).toByteArray())
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(AppLog.export(applicationContext).toByteArray())
                     } != null
                 }.onFailure { AppLog.w("Settings", "Could not export logs", it) }.getOrDefault(false)
             main.post {

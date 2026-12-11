@@ -239,17 +239,17 @@ object Overlay {
         paint.strokeWidth = size * 0.09f
         val pinRadius = size * 0.2f
 
-        fun cloud(dy: Float = 0f) {
+        fun cloud(yOffset: Float = 0f) {
             paint.style = Paint.Style.FILL
-            canvas.drawCircle(centerX - pinRadius * 0.9f, centerY + dy + pinRadius * 0.4f, pinRadius * 0.85f, paint)
-            canvas.drawCircle(centerX, centerY + dy, pinRadius * 1.15f, paint)
-            canvas.drawCircle(centerX + pinRadius * 1.1f, centerY + dy + pinRadius * 0.35f, pinRadius * 0.8f, paint)
+            canvas.drawCircle(centerX - pinRadius * 0.9f, centerY + yOffset + pinRadius * 0.4f, pinRadius * 0.85f, paint)
+            canvas.drawCircle(centerX, centerY + yOffset, pinRadius * 1.15f, paint)
+            canvas.drawCircle(centerX + pinRadius * 1.1f, centerY + yOffset + pinRadius * 0.35f, pinRadius * 0.8f, paint)
             canvas.drawRoundRect(
                 RectF(
                     centerX - pinRadius * 1.7f,
-                    centerY + dy + pinRadius * 0.25f,
+                    centerY + yOffset + pinRadius * 0.25f,
                     centerX + pinRadius * 1.6f,
-                    centerY + dy + pinRadius * 1.05f,
+                    centerY + yOffset + pinRadius * 1.05f,
                 ),
                 pinRadius * 0.6f,
                 pinRadius * 0.6f,
@@ -275,11 +275,11 @@ object Overlay {
             Weather.Condition.PARTLY -> {
                 paint.style = Paint.Style.STROKE
                 canvas.drawCircle(centerX - pinRadius * 0.7f, centerY - pinRadius * 0.7f, pinRadius * 0.7f, paint)
-                cloud(dy = pinRadius * 0.3f)
+                cloud(yOffset = pinRadius * 0.3f)
             }
             Weather.Condition.CLOUD -> cloud()
             Weather.Condition.RAIN -> {
-                cloud(dy = -pinRadius * 0.3f)
+                cloud(yOffset = -pinRadius * 0.3f)
                 paint.style = Paint.Style.STROKE
                 for (i in -1..1) canvas.drawLine(
                     centerX + i * pinRadius,
@@ -290,7 +290,7 @@ object Overlay {
                 )
             }
             Weather.Condition.SNOW -> {
-                cloud(dy = -pinRadius * 0.3f)
+                cloud(yOffset = -pinRadius * 0.3f)
                 paint.style = Paint.Style.STROKE
                 for (i in -1..1) {
                     val x = centerX + i * pinRadius
@@ -300,7 +300,7 @@ object Overlay {
                 }
             }
             Weather.Condition.THUNDER -> {
-                cloud(dy = -pinRadius * 0.3f)
+                cloud(yOffset = -pinRadius * 0.3f)
                 paint.style = Paint.Style.FILL
                 canvas.drawPath(
                     Path().apply {
