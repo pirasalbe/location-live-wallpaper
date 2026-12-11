@@ -2,6 +2,7 @@ package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.PowerManager
@@ -455,55 +456,24 @@ object Prefs {
 
     fun load(c: Context): Settings = loadFor(c, activeProfileId(c))
 
-    /** Reads one profile. API keys are global and always read from the root namespace. */
+    /** Reads one profile: its own fields, plus the global ones from the root namespace. */
     fun loadFor(
         c: Context,
         profileId: String,
     ): Settings {
         val p = sp(c)
-        val pre = prefix(profileId)
-        // Older builds stored a single "apiKey" (used for MapTiler).
-        val legacyKey = p.getString("apiKey", "") ?: ""
+        migrateLegacyApiKey(p)
+        var s = SettingsFields.seed()
+        SettingsFields.PROFILE.forEach { s = it.readInto(s, p, prefix(profileId)) }
+        SettingsFields.GLOBAL.forEach { s = it.readInto(s, p, "") }
+        return s
+    }
 
-        fun styleAt(
-            key: String,
-            def: Int,
-        ) = MapStyle.entries[p.getInt(pre + key, def).coerceIn(0, MapStyle.entries.size - 1)]
-        return Settings(
-            earth = p.getBoolean(pre + "earth", false),
-            style = styleAt("style", MapStyle.VOYAGER.ordinal),
-            styleSelection = StyleSelection.entries[p.getInt(pre + "styleSelection", 0).coerceIn(0, StyleSelection.entries.size - 1)],
-            lightStyle = styleAt("lightStyle", MapStyle.LIGHT.ordinal),
-            darkStyle = styleAt("darkStyle", MapStyle.DARK.ordinal),
-            mapTheme = MapTheme.entries[p.getInt(pre + "mapTheme", 0).coerceIn(0, MapTheme.entries.size - 1)],
-            zoom = p.getFloat(pre + "zoom", 1.6f).coerceIn(1f, 3f),
-            tilt = p.getFloat(pre + "tilt", 15f).coerceIn(0f, 50f),
-            spin = p.getFloat(pre + "spin", 0f).coerceIn(-70f, 70f),
-            clouds = p.getBoolean(pre + "clouds", true),
-            refreshMin = p.getInt(pre + "refresh", 60).coerceIn(REFRESH_MIN, REFRESH_MAX),
-            cartoKey = p.getString("cartoKey", "") ?: "",
-            maptilerKey = p.getString("maptilerKey", legacyKey) ?: "",
-            bgDim = p.getInt(pre + "bgDim", 35).coerceIn(0, BG_DIM_MAX),
-            overlayDetails = OverlayDetails.entries[p.getInt(pre + "overlayDetails", 0).coerceIn(0, OverlayDetails.entries.size - 1)],
-            overlayStyle = OverlayStyle.entries[p.getInt(pre + "overlayStyle", 0).coerceIn(0, OverlayStyle.entries.size - 1)],
-            overlayPosition = OverlayPosition.entries[p.getInt(pre + "overlayPosition", 0).coerceIn(0, OverlayPosition.entries.size - 1)],
-            overlayShowName = p.getBoolean(pre + "overlayName", true),
-            overlayShowCoords = p.getBoolean(pre + "overlayCoords", true),
-            overlayShowUpdated = p.getBoolean(pre + "overlayUpdated", true),
-            overlayShowStyle = p.getBoolean(pre + "overlayStyleLine", true),
-            overlayOffsetX = p.getInt(pre + "overlayOffsetX", 0),
-            overlayOffsetY = p.getInt(pre + "overlayOffsetY", 0),
-            weatherEnabled = p.getBoolean(pre + "weather", false),
-            weatherProvider = WeatherProvider.entries[p.getInt(pre + "weatherProvider", 0).coerceIn(0, WeatherProvider.entries.size - 1)],
-            weatherUnit = TempUnit.entries[p.getInt(pre + "weatherUnit", 0).coerceIn(0, TempUnit.entries.size - 1)],
-            weatherPosition = OverlayPosition.entries[p.getInt(pre + "weatherPosition", 5).coerceIn(0, OverlayPosition.entries.size - 1)],
-            weatherOffsetX = p.getInt(pre + "weatherOffsetX", 0),
-            weatherOffsetY = p.getInt(pre + "weatherOffsetY", 0),
-            weatherRefreshMin = p.getInt(pre + "weatherRefresh", 0).coerceIn(0, REFRESH_MAX),
-            openWeatherKey = p.getString("openWeatherKey", "") ?: "",
-            googleWeatherKey = p.getString("googleWeatherKey", "") ?: "",
-            refreshWithoutWallpaper = p.getBoolean("refreshWithoutWallpaper", false),
-        )
+    /** Older builds stored a single "apiKey" (used for MapTiler). */
+    private fun migrateLegacyApiKey(p: SharedPreferences) {
+        val legacy = p.getString("apiKey", null) ?: return
+        if (!p.contains("maptilerKey")) p.edit().putString("maptilerKey", legacy).apply()
+        p.edit().remove("apiKey").apply()
     }
 
     fun save(
@@ -511,39 +481,16 @@ object Prefs {
         s: Settings,
     ) = saveFor(c, activeProfileId(c), s)
 
-    /** Writes one profile. API keys are global and always written to the root namespace. */
+    /** Writes one profile. Global settings are written by [saveGlobals]. */
     fun saveFor(
         c: Context,
         profileId: String,
         s: Settings,
     ) {
+        val e = sp(c).edit()
         val pre = prefix(profileId)
-        sp(c).edit()
-            .putBoolean(pre + "earth", s.earth).putInt(pre + "style", s.style.ordinal)
-            .putInt(pre + "styleSelection", s.styleSelection.ordinal)
-            .putInt(pre + "lightStyle", s.lightStyle.ordinal).putInt(pre + "darkStyle", s.darkStyle.ordinal)
-            .putInt(pre + "mapTheme", s.mapTheme.ordinal).putFloat(pre + "zoom", s.zoom)
-            .putFloat(pre + "tilt", s.tilt).putFloat(pre + "spin", s.spin)
-            .putBoolean(pre + "clouds", s.clouds).putInt(pre + "refresh", s.refreshMin)
-            .putInt(pre + "bgDim", s.bgDim)
-            .putInt(pre + "overlayDetails", s.overlayDetails.ordinal)
-            .putInt(pre + "overlayStyle", s.overlayStyle.ordinal)
-            .putInt(pre + "overlayPosition", s.overlayPosition.ordinal)
-            .putBoolean(pre + "overlayName", s.overlayShowName)
-            .putBoolean(pre + "overlayCoords", s.overlayShowCoords)
-            .putBoolean(pre + "overlayUpdated", s.overlayShowUpdated)
-            .putBoolean(pre + "overlayStyleLine", s.overlayShowStyle)
-            .putInt(pre + "overlayOffsetX", s.overlayOffsetX)
-            .putInt(pre + "overlayOffsetY", s.overlayOffsetY)
-            .putBoolean(pre + "weather", s.weatherEnabled)
-            .putInt(pre + "weatherProvider", s.weatherProvider.ordinal)
-            .putInt(pre + "weatherUnit", s.weatherUnit.ordinal)
-            .putInt(pre + "weatherPosition", s.weatherPosition.ordinal)
-            .putInt(pre + "weatherOffsetX", s.weatherOffsetX)
-            .putInt(pre + "weatherOffsetY", s.weatherOffsetY)
-            .putInt(pre + "weatherRefresh", s.weatherRefreshMin)
-            .putLong("settingsStamp", stamp(c) + 1)
-            .remove("apiKey").apply()
+        SettingsFields.PROFILE.forEach { it.writeFrom(s, e, pre) }
+        e.putLong("settingsStamp", stamp(c) + 1).remove("apiKey").apply()
     }
 
     /**
@@ -554,14 +501,9 @@ object Prefs {
         c: Context,
         s: Settings,
     ) {
-        sp(c).edit()
-            .putString("cartoKey", s.cartoKey)
-            .putString("maptilerKey", s.maptilerKey)
-            .putString("openWeatherKey", s.openWeatherKey)
-            .putString("googleWeatherKey", s.googleWeatherKey)
-            .putBoolean("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
-            .putLong("settingsStamp", stamp(c) + 1)
-            .apply()
+        val e = sp(c).edit()
+        SettingsFields.GLOBAL.forEach { it.writeFrom(s, e, "") }
+        e.putLong("settingsStamp", stamp(c) + 1).apply()
     }
 
     /** Verbose logging switch (Advanced tab). Warnings and errors are always recorded. */

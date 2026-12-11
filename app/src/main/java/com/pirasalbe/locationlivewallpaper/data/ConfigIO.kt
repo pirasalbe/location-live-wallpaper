@@ -20,46 +20,20 @@ object ConfigIO {
 
     data class ImportResult(val ok: Boolean, val message: String)
 
+    private fun settingsJson(
+        s: Settings,
+        fields: List<Setting<*>>,
+    ): JSONObject {
+        val o = JSONObject()
+        fields.forEach { it.putJson(o, s) }
+        return o
+    }
+
     /** Profile-specific settings only: everything that can differ between profiles. */
-    private fun profileJson(s: Settings): JSONObject =
-        JSONObject()
-            .put("earth", s.earth)
-            .put("style", s.style.name)
-            .put("styleSelection", s.styleSelection.name)
-            .put("lightStyle", s.lightStyle.name)
-            .put("darkStyle", s.darkStyle.name)
-            .put("mapTheme", s.mapTheme.name)
-            .put("zoom", s.zoom.toDouble())
-            .put("tilt", s.tilt.toDouble())
-            .put("spin", s.spin.toDouble())
-            .put("clouds", s.clouds)
-            .put("refreshMin", s.refreshMin)
-            .put("bgDim", s.bgDim)
-            .put("overlayDetails", s.overlayDetails.name)
-            .put("overlayStyle", s.overlayStyle.name)
-            .put("overlayPosition", s.overlayPosition.name)
-            .put("overlayName", s.overlayShowName)
-            .put("overlayCoords", s.overlayShowCoords)
-            .put("overlayUpdated", s.overlayShowUpdated)
-            .put("overlayStyleLine", s.overlayShowStyle)
-            .put("overlayOffsetX", s.overlayOffsetX)
-            .put("overlayOffsetY", s.overlayOffsetY)
-            .put("weatherEnabled", s.weatherEnabled)
-            .put("weatherProvider", s.weatherProvider.name)
-            .put("weatherUnit", s.weatherUnit.name)
-            .put("weatherPosition", s.weatherPosition.name)
-            .put("weatherOffsetX", s.weatherOffsetX)
-            .put("weatherOffsetY", s.weatherOffsetY)
-            .put("weatherRefreshMin", s.weatherRefreshMin)
+    private fun profileJson(s: Settings): JSONObject = settingsJson(s, SettingsFields.PROFILE)
 
     /** App-wide settings: shared by every profile and stored outside them. */
-    private fun globalJson(s: Settings): JSONObject =
-        JSONObject()
-            .put("cartoKey", s.cartoKey)
-            .put("maptilerKey", s.maptilerKey)
-            .put("openWeatherKey", s.openWeatherKey)
-            .put("googleWeatherKey", s.googleWeatherKey)
-            .put("refreshWithoutWallpaper", s.refreshWithoutWallpaper)
+    private fun globalJson(s: Settings): JSONObject = settingsJson(s, SettingsFields.GLOBAL)
 
     fun export(c: Context): String {
         val version =
@@ -138,54 +112,9 @@ object ConfigIO {
         o: JSONObject,
         current: Settings,
     ): Settings {
-        fun <T : Enum<T>> enumOf(
-            name: String?,
-            values: Array<T>,
-            fallback: T,
-        ): T = name?.let { n -> values.firstOrNull { it.name.equals(n, ignoreCase = true) } } ?: fallback
-
-        fun text(key: String): String? = if (o.has(key) && !o.isNull(key)) o.optString(key).takeIf { it.isNotBlank() } else null
-
-        fun style(
-            key: String,
-            fallback: MapStyle,
-        ): MapStyle = enumOf(text(key), MapStyle.entries.toTypedArray(), fallback)
-
-        return current.copy(
-            earth = o.optBoolean("earth", current.earth),
-            style = style("style", current.style),
-            styleSelection = enumOf(text("styleSelection"), StyleSelection.entries.toTypedArray(), current.styleSelection),
-            lightStyle = style("lightStyle", current.lightStyle),
-            darkStyle = style("darkStyle", current.darkStyle),
-            mapTheme = enumOf(text("mapTheme"), MapTheme.entries.toTypedArray(), current.mapTheme),
-            zoom = o.optDouble("zoom", current.zoom.toDouble()).toFloat().coerceIn(1f, 3f),
-            tilt = o.optDouble("tilt", current.tilt.toDouble()).toFloat().coerceIn(0f, 50f),
-            spin = o.optDouble("spin", current.spin.toDouble()).toFloat().coerceIn(-70f, 70f),
-            clouds = o.optBoolean("clouds", current.clouds),
-            refreshMin = o.optInt("refreshMin", current.refreshMin).coerceIn(Prefs.REFRESH_MIN, Prefs.REFRESH_MAX),
-            cartoKey = o.optString("cartoKey", current.cartoKey),
-            maptilerKey = o.optString("maptilerKey", current.maptilerKey),
-            bgDim = o.optInt("bgDim", current.bgDim).coerceIn(0, Prefs.BG_DIM_MAX),
-            overlayDetails = enumOf(text("overlayDetails"), OverlayDetails.entries.toTypedArray(), current.overlayDetails),
-            overlayStyle = enumOf(text("overlayStyle"), OverlayStyle.entries.toTypedArray(), current.overlayStyle),
-            overlayPosition = enumOf(text("overlayPosition"), OverlayPosition.entries.toTypedArray(), current.overlayPosition),
-            overlayShowName = o.optBoolean("overlayName", current.overlayShowName),
-            overlayShowCoords = o.optBoolean("overlayCoords", current.overlayShowCoords),
-            overlayShowUpdated = o.optBoolean("overlayUpdated", current.overlayShowUpdated),
-            overlayShowStyle = o.optBoolean("overlayStyleLine", current.overlayShowStyle),
-            overlayOffsetX = o.optInt("overlayOffsetX", current.overlayOffsetX).coerceIn(-100, 100),
-            overlayOffsetY = o.optInt("overlayOffsetY", current.overlayOffsetY).coerceIn(-100, 100),
-            weatherEnabled = o.optBoolean("weatherEnabled", current.weatherEnabled),
-            weatherProvider = enumOf(text("weatherProvider"), WeatherProvider.entries.toTypedArray(), current.weatherProvider),
-            weatherUnit = enumOf(text("weatherUnit"), TempUnit.entries.toTypedArray(), current.weatherUnit),
-            weatherPosition = enumOf(text("weatherPosition"), OverlayPosition.entries.toTypedArray(), current.weatherPosition),
-            weatherOffsetX = o.optInt("weatherOffsetX", current.weatherOffsetX).coerceIn(-100, 100),
-            weatherOffsetY = o.optInt("weatherOffsetY", current.weatherOffsetY).coerceIn(-100, 100),
-            weatherRefreshMin = o.optInt("weatherRefreshMin", current.weatherRefreshMin).coerceIn(0, Prefs.REFRESH_MAX),
-            openWeatherKey = o.optString("openWeatherKey", current.openWeatherKey),
-            googleWeatherKey = o.optString("googleWeatherKey", current.googleWeatherKey),
-            refreshWithoutWallpaper = o.optBoolean("refreshWithoutWallpaper", current.refreshWithoutWallpaper),
-        )
+        var s = current
+        SettingsFields.ALL.forEach { s = it.readJson(o, s) }
+        return s
     }
 
     /** True when the file looks like one of our exports (used only for nicer error messages). */
