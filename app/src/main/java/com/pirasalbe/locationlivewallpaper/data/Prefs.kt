@@ -2,7 +2,6 @@ package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.PowerManager
@@ -462,18 +461,10 @@ object Prefs {
         profileId: String,
     ): Settings {
         val p = sp(c)
-        migrateLegacyApiKey(p)
         var s = SettingsFields.seed()
         SettingsFields.PROFILE.forEach { s = it.readInto(s, p, prefix(profileId)) }
         SettingsFields.GLOBAL.forEach { s = it.readInto(s, p, "") }
         return s
-    }
-
-    /** Older builds stored a single "apiKey" (used for MapTiler). */
-    private fun migrateLegacyApiKey(p: SharedPreferences) {
-        val legacy = p.getString("apiKey", null) ?: return
-        if (!p.contains("maptilerKey")) p.edit().putString("maptilerKey", legacy).apply()
-        p.edit().remove("apiKey").apply()
     }
 
     fun save(
@@ -490,7 +481,7 @@ object Prefs {
         val e = sp(c).edit()
         val pre = prefix(profileId)
         SettingsFields.PROFILE.forEach { it.writeFrom(s, e, pre) }
-        e.putLong("settingsStamp", stamp(c) + 1).remove("apiKey").apply()
+        e.putLong("settingsStamp", stamp(c) + 1).apply()
     }
 
     /**
