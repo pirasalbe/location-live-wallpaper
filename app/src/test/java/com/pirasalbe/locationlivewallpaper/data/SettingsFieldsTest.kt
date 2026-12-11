@@ -81,4 +81,33 @@ class SettingsFieldsTest {
             assertValue("prefs round trip of ${field.key}", changed, jsonValue(fromPrefs, field))
         }
     }
+
+    @Test
+    fun `global fields are exactly the shared settings`() {
+        assertEquals(
+            setOf("cartoKey", "maptilerKey", "openWeatherKey", "googleWeatherKey", "refreshWithoutWallpaper"),
+            SettingsFields.GLOBAL.map { it.key }.toSet(),
+        )
+        assertEquals(SettingsFields.ALL.size, SettingsFields.GLOBAL.size + SettingsFields.PROFILE.size)
+    }
+
+    @Test
+    fun `missing or invalid json keeps the current setting`() {
+        val current = seed.copy(style = MapStyle.TOPO, weatherRefreshMin = 30)
+        val parsed = JSONObject().put("style", "NOPE").put("weatherRefreshMin", "oops")
+        var s = current
+        SettingsFields.ALL.forEach { s = it.readJson(parsed, s) }
+        assertEquals(current, s)
+    }
+
+    @Test
+    fun `out of range values are clamped from json and prefs`() {
+        val refresh = SettingsFields.ALL.first { it.json == "refreshMin" }
+        val fromJson = refresh.readJson(JSONObject().put("refreshMin", 99_999), seed)
+        assertEquals(Prefs.REFRESH_MAX, jsonValue(fromJson, refresh))
+
+        Prefs.sp(context).edit().putInt("t_refresh", 99_999).commit()
+        val fromPrefs = refresh.readInto(seed, Prefs.sp(context), "t_")
+        assertEquals(Prefs.REFRESH_MAX, jsonValue(fromPrefs, refresh))
+    }
 }

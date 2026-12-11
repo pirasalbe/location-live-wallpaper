@@ -25,7 +25,7 @@ import com.pirasalbe.locationlivewallpaper.data.OverlayDetails
 import com.pirasalbe.locationlivewallpaper.data.OverlayPosition
 import com.pirasalbe.locationlivewallpaper.data.OverlayStyle
 import com.pirasalbe.locationlivewallpaper.data.Settings
-import com.pirasalbe.locationlivewallpaper.data.Weather
+import com.pirasalbe.locationlivewallpaper.data.weather.Weather
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneOffset

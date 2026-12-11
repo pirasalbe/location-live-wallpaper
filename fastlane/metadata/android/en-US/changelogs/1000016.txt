@@ -1,0 +1,1 @@
+Weather now refreshes together with the location instead of on every wallpaper redraw, and the toggle is renamed to "Refresh weather with location". Battery Saver caps both refresh intervals at 4 hours. Exported configurations no longer repeat API keys inside every profile. Internal: unit tests, ktlint formatting and Android lint checks.

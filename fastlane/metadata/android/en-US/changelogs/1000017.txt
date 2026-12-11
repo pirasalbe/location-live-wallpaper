@@ -1,0 +1,1 @@
+Internal: settings are now loaded, saved and exported through a single descriptor table, with round-trip tests for every field. No visible change.

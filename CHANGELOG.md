@@ -5,24 +5,34 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 
 ## Unreleased
 
+### Changed
+- Weather providers are separate classes behind a common interface; the selected provider is
+  still stored per profile (internal, no visible change).
+
+### Removed
+- The one-time migration of the old single MapTiler `apiKey` (the only device has been updated).
+
+## 1.0.17
+
+### Changed
+- Settings loading, saving, export and import now share one descriptor table, so a setting cannot
+  be added to one place and forgotten in another (no visible change).
+
+## 1.0.16
+
 ### Added
 - ktlint formatting check and Android lint in CI, alongside the unit tests.
 - Unit test foundation (JUnit + Robolectric) covering profile storage isolation, configuration
   export/import, refresh cadence and Battery Saver caps, profile activation, Tasker intent
-  handling, and a settings-screen launch/navigation smoke test (25 tests).
+  handling, and a settings-screen launch/navigation smoke test.
 - `CONTRIBUTING.md` and this changelog.
 - F-Droid listing assets: app icon, feature graphic and phone screenshots.
 - Draft fdroiddata metadata in `fdroid/`.
 
 ### Changed
-- Settings loading, saving, export and import now share one descriptor table, so a setting
-  cannot be added to one place and forgotten in another.
 - Weather refreshes together with the location instead of on every wallpaper redraw; the toggle
   is now "Refresh weather with location".
 - Battery Saver caps a separately configured weather interval at 4 hours too.
-
-### Removed
-- The one-time migration of the old single MapTiler `apiKey` (the only device has been updated).
 
 ### Fixed
 - Map and weather API keys are no longer written inside each exported profile; they appear once

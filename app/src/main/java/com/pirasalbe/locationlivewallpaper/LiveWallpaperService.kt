@@ -21,7 +21,7 @@ import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Prefs
-import com.pirasalbe.locationlivewallpaper.data.Weather
+import com.pirasalbe.locationlivewallpaper.data.weather.Weather
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
