@@ -1,0 +1,136 @@
+package com.pirasalbe.locationlivewallpaper.ui
+
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.tabs.TabLayout
+import com.pirasalbe.locationlivewallpaper.data.Net
+import com.pirasalbe.locationlivewallpaper.data.Prefs
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import java.time.Duration
+
+/**
+ * Behavior of the settings screen while its pages are extracted into their own files:
+ * every tab builds, controls save the right setting, and full screen toggles the chrome.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SettingsActivityBehaviorTest {
+    private lateinit var controller: ActivityController<SettingsActivity>
+    private lateinit var activity: SettingsActivity
+    private val realDownload = Net.download
+
+    @Before
+    fun setUp() {
+        // The preview renders after a short debounce; keep it off the network.
+        Net.download = { _, target ->
+            target.writeText("not an image")
+            true
+        }
+        controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        activity = controller.get()
+    }
+
+    @After
+    fun tearDown() {
+        Net.download = realDownload
+        controller.pause().stop().destroy()
+    }
+
+    private fun descendants(group: ViewGroup): Sequence<View> =
+        sequence {
+            for (index in 0 until group.childCount) {
+                val child = group.getChildAt(index)
+                yield(child)
+                if (child is ViewGroup) yieldAll(descendants(child))
+            }
+        }
+
+    private fun views(): Sequence<View> = descendants(activity.findViewById(android.R.id.content))
+
+    private inline fun <reified T : View> find(predicate: (T) -> Boolean): T = views().filterIsInstance<T>().first(predicate)
+
+    /** Runs delayed posts: the 250 ms preview render and the 600 ms auto-save. */
+    private fun idle(millis: Long = 800) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+
+    private fun tab(label: String): TabLayout.Tab {
+        val layout = find<TabLayout> { true }
+        return (0 until layout.tabCount).map { layout.getTabAt(it)!! }.first { it.text == label }
+    }
+
+    private fun text(value: String): TextView = find<TextView> { it.text == value }
+
+    @Test
+    fun `every page tab shows its page`() {
+        assertTrue(text("Mode").isShown)
+
+        tab("Photo").select()
+        idle()
+        assertTrue(text("Background photo").isShown)
+        assertFalse(text("Mode").isShown)
+
+        tab("Overlay").select()
+        idle()
+        assertTrue(text("Location details").isShown)
+    }
+
+    @Test
+    fun `tapping Earth saves it in the profile`() {
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        assertTrue(Prefs.load(activity).earth)
+    }
+
+    @Test
+    fun `toggling the weather overlay saves it in the profile`() {
+        tab("Overlay").select()
+        idle()
+        find<MaterialSwitch> { it.text == "Show weather" }.performClick()
+        idle()
+        assertTrue(Prefs.load(activity).weatherEnabled)
+    }
+
+    @Test
+    fun `the settings destination shows the shared settings`() {
+        val nav = find<BottomNavigationView> { true }
+        nav.selectedItemId = nav.menu.getItem(1).itemId
+        idle()
+        assertTrue(text("API keys").isShown)
+        assertTrue(text("Advanced").isShown)
+    }
+
+    @Test
+    fun `the info destination shows the version`() {
+        val nav = find<BottomNavigationView> { true }
+        nav.selectedItemId = nav.menu.getItem(2).itemId
+        idle()
+        assertTrue(find<TextView> { it.text.startsWith("Version ") }.isShown)
+    }
+
+    @Test
+    fun `full screen hides the chrome and restores it`() {
+        val toggle = find<FloatingActionButton> { it.contentDescription == "Show full-screen preview" }
+        toggle.performClick()
+        idle()
+        assertFalse(find<BottomNavigationView> { true }.isShown)
+        assertFalse(find<TabLayout> { true }.isShown)
+
+        toggle.performClick()
+        idle()
+        assertTrue(find<BottomNavigationView> { true }.isShown)
+        assertTrue(find<TabLayout> { true }.isShown)
+    }
+}

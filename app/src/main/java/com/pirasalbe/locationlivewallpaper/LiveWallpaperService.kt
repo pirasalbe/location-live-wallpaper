@@ -200,7 +200,7 @@ class LiveWallpaperService : WallpaperService() {
 
         private fun render(fresh: Boolean) {
             if (destroyed || width <= 0 || height <= 0) return
-            val my = generation.incrementAndGet()
+            val renderGeneration = generation.incrementAndGet()
             val surfaceWidth = width
             val surfaceHeight = height
             val app = applicationContext
@@ -214,7 +214,7 @@ class LiveWallpaperService : WallpaperService() {
             // Battery Saver): re-arm the next tick from the unchanged anchor.
             scheduleNext()
             worker.execute {
-                if (destroyed || my != generation.get()) return@execute
+                if (destroyed || renderGeneration != generation.get()) return@execute
                 val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
                 // Weather follows the location refresh, not every redraw (style, profile, colors).
                 if (fresh) Weather.maybeRefresh(app, fix)
@@ -222,12 +222,12 @@ class LiveWallpaperService : WallpaperService() {
                     runCatching { Render.drawWallpaper(app, settings, fix, surfaceWidth, surfaceHeight) }
                         .onFailure { AppLog.e("Wallpaper", "Render failed (${surfaceWidth}x$surfaceHeight)", it) }
                         .getOrNull() ?: return@execute
-                if (destroyed || my != generation.get()) {
+                if (destroyed || renderGeneration != generation.get()) {
                     bitmap.recycle()
                     return@execute
                 }
                 handler.post {
-                    if (destroyed || my != generation.get()) {
+                    if (destroyed || renderGeneration != generation.get()) {
                         bitmap.recycle()
                         return@post
                     }

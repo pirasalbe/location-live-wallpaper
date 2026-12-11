@@ -13,6 +13,8 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
   internal, no visible change.
 
 ### Added
+- Behavior tests for the settings screen (page tabs, saved controls, destinations, full-screen
+  chrome) before its pages are extracted.
 - Tests for the weather refresh guards (fresh, stale, forced, failure backoff, single flight,
   missing key, lock-screen override) and for the network disk cache, using injectable fetch seams
   instead of mocked HTTP.

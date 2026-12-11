@@ -169,7 +169,7 @@ object Background {
         bitmap: Bitmap,
     ): Boolean {
         val tempFile = File(context.filesDir, "background.jpg.tempFile")
-        val ok =
+        val stored =
             runCatching {
                 tempFile.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
                 if (!bitmap.isRecycled) bitmap.recycle()
@@ -177,7 +177,7 @@ object Background {
                 dest.delete()
                 tempFile.renameTo(dest)
             }.onFailure { AppLog.w("Background", "Could not save photo", it) }.isSuccess
-        if (!ok) tempFile.delete()
+        if (!stored) tempFile.delete()
         invalidate()
         val saved = file(context).length() > 0
         AppLog.d("Background", "import: saved=$saved (${file(context).length()} bytes)")

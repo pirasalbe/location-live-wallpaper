@@ -74,13 +74,13 @@ object Globe {
         val centerY = height / 2f + radius * nyPin.toFloat()
         val out = IntArray(width * height)
         for (y in 0 until height) for (x in 0 until width) {
-            val nx = (x - centerX) / radius
-            val ny = (centerY - y) / radius
-            val r2 = nx * nx + ny * ny
+            val normalizedX = (x - centerX) / radius
+            val normalizedY = (centerY - y) / radius
+            val r2 = normalizedX * normalizedX + normalizedY * normalizedY
             if (r2 > 1f) continue
             val z = sqrt(1f - r2)
-            val lat = asin((z * sinPhi0 + ny * cosPhi0).toDouble().coerceIn(-1.0, 1.0))
-            val lon = lambda0 + atan2(nx.toDouble(), (z * cosPhi0 - ny * sinPhi0).toDouble())
+            val lat = asin((z * sinPhi0 + normalizedY * cosPhi0).toDouble().coerceIn(-1.0, 1.0))
+            val lon = lambda0 + atan2(normalizedX.toDouble(), (z * cosPhi0 - normalizedY * sinPhi0).toDouble())
             var texU = lon / (2 * PI) + 0.5
             texU -= floor(texU)
             val texV = (0.5 - lat / PI).coerceIn(0.0, 0.9999)
