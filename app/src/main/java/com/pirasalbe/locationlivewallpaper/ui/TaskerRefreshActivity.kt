@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.DynamicColors
+import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerPlugin
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
 import com.google.android.material.R as M
@@ -31,13 +32,13 @@ class TaskerRefreshActivity : AppCompatActivity() {
             }
         content.addView(
             TextView(this).apply {
-                text = "Refresh location"
+                text = getString(R.string.tasker_refresh_name)
                 setTextAppearance(M.style.TextAppearance_Material3_HeadlineSmall)
             },
         )
         content.addView(
             TextView(this).apply {
-                text = "When this action runs, the wallpaper fetches a new location fix and redraws. No other settings change."
+                text = getString(R.string.when_this_action_runs_the_wallpaper)
                 setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
                 alpha = 0.72f
                 setPadding(0, dp(8), 0, dp(24))
@@ -47,7 +48,7 @@ class TaskerRefreshActivity : AppCompatActivity() {
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val cancel =
             MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Cancel"
+                text = getString(R.string.cancel)
                 setOnClickListener {
                     setResult(RESULT_CANCELED)
                     finish()
@@ -55,7 +56,7 @@ class TaskerRefreshActivity : AppCompatActivity() {
             }
         val save =
             MaterialButton(this).apply {
-                text = "Save"
+                text = getString(R.string.save)
                 setOnClickListener {
                     val config = TaskerPluginConfig.refresh()
                     setResult(

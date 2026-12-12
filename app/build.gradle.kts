@@ -87,6 +87,14 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    androidResources {
+        // Per-app language selection (Android 13+) from the values-* translation folders.
+        generateLocaleConfig = true
+    }
+    lint {
+        // Enforced: every user-visible string lives in res/values/strings.xml.
+        error += listOf("HardcodedUiString", "HardcodedText", "SetTextI18n")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

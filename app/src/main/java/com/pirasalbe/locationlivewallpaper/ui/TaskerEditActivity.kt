@@ -83,7 +83,7 @@ class TaskerEditActivity : AppCompatActivity() {
         previewImg =
             ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "Preview of this profile"
+                contentDescription = getString(R.string.preview_of_this_profile)
             }
         preview = WallpaperPreview(previewImg)
         previewFrame = FrameLayout(this)
@@ -98,7 +98,7 @@ class TaskerEditActivity : AppCompatActivity() {
             FloatingActionButton(this).apply {
                 id = View.generateViewId()
                 setImageResource(R.drawable.ic_fullscreen)
-                contentDescription = "Show full-screen preview"
+                contentDescription = getString(R.string.show_full_screen_preview)
                 size = FloatingActionButton.SIZE_MINI
                 useCompatPadding = false
                 setOnClickListener { setPreviewExpanded(!previewExpanded) }
@@ -118,10 +118,10 @@ class TaskerEditActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(8), 0, dp(24))
             }
-        form.addView(label("Profile"))
+        form.addView(label(getString(R.string.profile)))
         val profiles = Prefs.profiles(this)
         form.addView(
-            dropdownField(this, "Profile", profiles, { it.name }, profiles.firstOrNull { it.id == profileId }) { picked ->
+            dropdownField(this, getString(R.string.profile), profiles, { it.name }, profiles.firstOrNull { it.id == profileId }) { picked ->
                 profileId = picked?.id
                 profileName = picked?.name
                 loadProfilePhoto()
@@ -130,13 +130,13 @@ class TaskerEditActivity : AppCompatActivity() {
         )
         form.addView(
             MaterialSwitch(this).apply {
-                text = "Force location refresh"
+                text = getString(R.string.force_location_refresh)
                 isChecked = refresh
                 setOnCheckedChangeListener { _, checked -> refresh = checked }
             },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) },
         )
-        form.addView(note("Applying a profile also loads its background photo. Force refresh fetches a new location fix immediately."))
+        form.addView(note(getString(R.string.tasker_note)))
         root.addView(form, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Save / Cancel pinned at the bottom.
@@ -147,7 +147,7 @@ class TaskerEditActivity : AppCompatActivity() {
             }
         val cancel =
             MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-                text = "Cancel"
+                text = getString(R.string.cancel)
                 setOnClickListener {
                     setResult(RESULT_CANCELED)
                     finish()
@@ -155,7 +155,7 @@ class TaskerEditActivity : AppCompatActivity() {
             }
         val save =
             MaterialButton(this).apply {
-                text = "Save"
+                text = getString(R.string.save)
                 setOnClickListener { saveAndFinish() }
             }
         buttons.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
@@ -261,7 +261,7 @@ class TaskerEditActivity : AppCompatActivity() {
         )
         previewToggle.setImageResource(if (expanded) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
         previewToggle.contentDescription =
-            if (expanded) "Exit full-screen preview" else "Show full-screen preview"
+            if (expanded) getString(R.string.exit_full_screen_preview) else getString(R.string.show_full_screen_preview)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (expanded) {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

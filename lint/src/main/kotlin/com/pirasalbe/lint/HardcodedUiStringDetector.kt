@@ -17,6 +17,7 @@ import org.jetbrains.uast.ULiteralExpression
 import org.jetbrains.uast.UPolyadicExpression
 import org.jetbrains.uast.UReferenceExpression
 import org.jetbrains.uast.UastBinaryOperator
+import org.jetbrains.uast.UastCallKind
 
 /**
  * Flags user-visible text that is written as a literal in Kotlin instead of coming from
@@ -29,7 +30,12 @@ class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
     override fun createUastHandler(context: JavaContext): UElementHandler =
         object : UElementHandler() {
             override fun visitCallExpression(node: UCallExpression) {
-                val index = TEXT_SINKS[node.methodName] ?: SETTER_SINKS[node.methodName] ?: return
+                val index =
+                    if (node.kind == UastCallKind.CONSTRUCTOR_CALL) {
+                        CONSTRUCTOR_SINKS[node.classReference?.resolvedName] ?: return
+                    } else {
+                        TEXT_SINKS[node.methodName] ?: SETTER_SINKS[node.methodName] ?: return
+                    }
                 node.valueArguments.getOrNull(index)?.let { reportIfLiteral(context, it, node) }
             }
 
@@ -76,6 +82,12 @@ class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
                 "codeBlock" to 1,
                 "dropdownField" to 1,
                 "makeText" to 1,
+                "promptProfileName" to 0,
+                "setTitle" to 0,
+                "setMessage" to 0,
+                "setPositiveButton" to 0,
+                "setNegativeButton" to 0,
+                "setNeutralButton" to 0,
             )
 
         /** Property setters that Kotlin may lower to plain calls. */
@@ -85,6 +97,9 @@ class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
                 "setContentDescription" to 0,
                 "setHint" to 0,
             )
+
+        /** Constructors whose [Map] value is the index of the text argument. */
+        private val CONSTRUCTOR_SINKS = mapOf("SliderRow" to 1)
 
         /** Properties that end up on screen. */
         private val TEXT_PROPERTIES = setOf("text", "contentDescription", "hint")

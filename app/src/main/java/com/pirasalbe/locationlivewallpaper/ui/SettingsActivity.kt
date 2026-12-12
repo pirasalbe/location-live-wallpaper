@@ -260,7 +260,7 @@ class SettingsActivity : AppCompatActivity() {
         previewImg =
             ImageView(this).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "Live wallpaper preview"
+                contentDescription = getString(R.string.live_wallpaper_preview)
             }
         preview = WallpaperPreview(previewImg)
         previewCard.addView(previewImg, FrameLayout.LayoutParams(-1, -1))
@@ -268,7 +268,7 @@ class SettingsActivity : AppCompatActivity() {
             FloatingActionButton(this).apply {
                 id = View.generateViewId()
                 setImageResource(R.drawable.ic_fullscreen)
-                contentDescription = "Show full-screen preview"
+                contentDescription = getString(R.string.show_full_screen_preview)
                 size = FloatingActionButton.SIZE_MINI
                 useCompatPadding = false
                 setOnClickListener { setPreviewExpanded(!previewExpanded) }
@@ -300,9 +300,9 @@ class SettingsActivity : AppCompatActivity() {
             TabLayout(this).apply {
                 tabMode = TabLayout.MODE_SCROLLABLE
                 tabGravity = TabLayout.GRAVITY_FILL
-                addTab(newTab().setText("Configure"))
-                addTab(newTab().setText("Photo"))
-                addTab(newTab().setText("Overlay"))
+                addTab(newTab().setText(getString(R.string.configure)))
+                addTab(newTab().setText(getString(R.string.photo)))
+                addTab(newTab().setText(getString(R.string.overlay)))
             }
         val tabRow =
             LinearLayout(this).apply {
@@ -332,7 +332,7 @@ class SettingsActivity : AppCompatActivity() {
             }
         setWallpaperFab =
             ExtendedFloatingActionButton(this).apply {
-                text = "Set wallpaper"
+                text = getString(R.string.set_wallpaper)
                 setIconResource(R.drawable.ic_wallpaper)
                 setOnClickListener { setAsWallpaper() }
             }
@@ -372,9 +372,9 @@ class SettingsActivity : AppCompatActivity() {
                 // M3 navigation bar: surface container background, no elevation (flat bar).
                 elevation = 0f
                 setBackgroundColor(MaterialColors.getColor(this@SettingsActivity, M.attr.colorSurfaceContainer, 0))
-                menu.add(0, DEST_PROFILES, 0, "Profiles").setIcon(R.drawable.ic_wallpaper)
-                menu.add(0, DEST_SETTINGS, 1, "Settings").setIcon(R.drawable.ic_settings)
-                menu.add(0, DEST_INFO, 2, "Info").setIcon(R.drawable.ic_info)
+                menu.add(0, DEST_PROFILES, 0, getString(R.string.profiles)).setIcon(R.drawable.ic_wallpaper)
+                menu.add(0, DEST_SETTINGS, 1, getString(R.string.settings)).setIcon(R.drawable.ic_settings)
+                menu.add(0, DEST_INFO, 2, getString(R.string.info)).setIcon(R.drawable.ic_info)
                 setOnItemSelectedListener { item ->
                     val target = item.itemId
                     // Leaving the profile pages is the moment to persist their edits.
@@ -537,7 +537,7 @@ class SettingsActivity : AppCompatActivity() {
         val profiles = Prefs.profiles(this)
         val active = Prefs.activeProfile(this)
         row.addView(
-            dropdownField(this, "Profile", profiles, { it.name }, active) { picked ->
+            dropdownField(this, getString(R.string.profile), profiles, { it.name }, active) { picked ->
                 if (picked != null && picked.id != Prefs.activeProfileId(this)) {
                     persistSettings()
                     activateAndReload(picked.id)
@@ -562,14 +562,14 @@ class SettingsActivity : AppCompatActivity() {
             }
         row.addView(
             iconButton(R.drawable.ic_add, "New profile") {
-                promptProfileName("New profile", "") { name ->
+                promptProfileName(getString(R.string.new_profile), "") { name ->
                     activateAndReload(Prefs.createProfile(this, name).id)
                 }
             },
             LinearLayout.LayoutParams(dp(48), dp(48)),
         )
         row.addView(
-            iconButton(R.drawable.ic_more_vert, "Profile actions") { anchor ->
+            iconButton(R.drawable.ic_more_vert, getString(R.string.profile_actions)) { anchor ->
                 showProfileMenu(anchor, active)
             },
             LinearLayout.LayoutParams(dp(48), dp(48)),
@@ -583,26 +583,26 @@ class SettingsActivity : AppCompatActivity() {
         active: Prefs.Profile,
     ) {
         PopupMenu(this, anchor).apply {
-            menu.add("Rename").setOnMenuItemClickListener {
-                promptProfileName("Rename profile", active.name) { name ->
+            menu.add(getString(R.string.rename)).setOnMenuItemClickListener {
+                promptProfileName(getString(R.string.rename_profile), active.name) { name ->
                     Prefs.renameProfile(this@SettingsActivity, active.id, name)
                     recreate()
                 }
                 true
             }
-            menu.add("Duplicate").setOnMenuItemClickListener {
+            menu.add(getString(R.string.duplicate)).setOnMenuItemClickListener {
                 Prefs.duplicateProfile(this@SettingsActivity, active.id)?.let { activateAndReload(it.id) }
                 true
             }
-            menu.add("Delete").setOnMenuItemClickListener {
+            menu.add(getString(R.string.delete)).setOnMenuItemClickListener {
                 if (Prefs.profiles(this@SettingsActivity).size <= 1) {
-                    Toast.makeText(this@SettingsActivity, "The last profile cannot be deleted", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, getString(R.string.the_last_profile_cannot_be_deleted), Toast.LENGTH_SHORT).show()
                 } else {
                     MaterialAlertDialogBuilder(this@SettingsActivity)
-                        .setTitle("Delete “${active.name}”?")
-                        .setMessage("Its settings will be removed. Other profiles are not affected.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Delete") { _, _ ->
+                        .setTitle(getString(R.string.delete_2, active.name))
+                        .setMessage(getString(R.string.its_settings_will_be_removed_other))
+                        .setNegativeButton(getString(R.string.cancel), null)
+                        .setPositiveButton(getString(R.string.delete)) { _, _ ->
                             // The deleted profile is the active one: its in-memory settings must
                             // not be persisted into the profile that becomes active next.
                             if (Prefs.deleteProfile(this@SettingsActivity, active.id)) {
@@ -624,7 +624,7 @@ class SettingsActivity : AppCompatActivity() {
     ) {
         val box =
             TextInputLayout(this).apply {
-                hint = "Profile name"
+                hint = getString(R.string.profile_name)
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             }
         val input =
@@ -641,8 +641,8 @@ class SettingsActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(titleText)
             .setView(container)
-            .setPositiveButton("OK") { _, _ -> onOk(input.text?.toString()?.trim().orEmpty()) }
-            .setNegativeButton("Cancel", null)
+            .setPositiveButton(getString(R.string.ok)) { _, _ -> onOk(input.text?.toString()?.trim().orEmpty()) }
+            .setNegativeButton(getString(R.string.cancel), null)
             .show()
     }
 
@@ -737,7 +737,7 @@ class SettingsActivity : AppCompatActivity() {
         if (!show) return
         val dark = previewDark ?: Prefs.isSystemDark(this)
         previewThemeFab.setImageResource(if (dark) R.drawable.ic_light_mode else R.drawable.ic_dark_mode)
-        previewThemeFab.contentDescription = if (dark) "Preview light style" else "Preview dark style"
+        previewThemeFab.contentDescription = if (dark) getString(R.string.preview_light_style) else getString(R.string.preview_dark_style)
     }
 
     internal fun refreshWallpaper() {
@@ -802,35 +802,33 @@ class SettingsActivity : AppCompatActivity() {
         if (!::previewLabel.isInitialized) return
         previewLabel.text =
             if (earth) {
-                buildString {
-                    append("Earth · zoom ")
-                    append(String.format(Locale.US, "%.1f", zoom))
-                    append("× · tilt ")
-                    append(tilt.roundToInt())
-                    append("° · rotate ")
-                    append(spin.roundToInt())
-                    append("°")
-                    if (clouds) append(" · clouds")
-                }
+                getString(
+                    R.string.preview_earth,
+                    String.format(Locale.US, "%.1f", zoom),
+                    tilt.roundToInt(),
+                    spin.roundToInt(),
+                ) + if (clouds) getString(R.string.preview_clouds) else ""
             } else {
                 val mapStyle = effectiveStyle()
                 val provider = mapStyle.keyProvider
                 val keyNeeded = provider != null && keyFor(provider).isBlank()
                 val mode =
                     if (styleSelection == StyleSelection.AUTO_SYSTEM) {
-                        val preview = previewDark?.let { if (it) " · preview dark" else " · preview light" } ?: ""
-                        " · auto$preview"
+                        previewDark?.let {
+                            if (it) getString(R.string.preview_auto_dark) else getString(R.string.preview_auto_light)
+                        } ?: getString(R.string.preview_auto)
                     } else {
                         ""
                     }
                 val theme =
                     when (mapTheme) {
                         MapTheme.AUTO -> ""
-                        MapTheme.LIGHT -> " · light"
-                        MapTheme.DARK -> " · dark"
+                        MapTheme.LIGHT -> getString(R.string.preview_theme_light)
+                        MapTheme.DARK -> getString(R.string.preview_theme_dark)
                     }
-                val photo = if (Background.has(this)) " · photo" else ""
-                "Map · ${mapStyle.label}$mode$theme$photo" + if (keyNeeded) " · key needed" else ""
+                val photo = if (Background.has(this)) getString(R.string.preview_photo) else ""
+                getString(R.string.preview_map, mapStyle.label) + mode + theme + photo +
+                    if (keyNeeded) getString(R.string.preview_key_needed) else ""
             }
     }
 
@@ -877,7 +875,7 @@ class SettingsActivity : AppCompatActivity() {
         rootLayout.requestApplyInsets()
         previewToggle.setImageResource(if (expanded) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
         previewToggle.contentDescription =
-            if (expanded) "Exit full-screen preview" else "Show full-screen preview"
+            if (expanded) getString(R.string.exit_full_screen_preview) else getString(R.string.show_full_screen_preview)
 
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (expanded) {
@@ -912,7 +910,7 @@ class SettingsActivity : AppCompatActivity() {
             }.onFailure { AppLog.w("Settings", "Could not keep access to the picked photo", it) }
                 .getOrDefault(false)
         AppLog.d("Settings", "Photo access persisted=$persisted")
-        Toast.makeText(this, "Importing photo…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.importing_photo), Toast.LENGTH_SHORT).show()
         ioExec.execute {
             // If another profile became active while the picker was open, do not overwrite the
             // current backdrop: store the pointer only, it loads when that profile is activated.
@@ -934,7 +932,7 @@ class SettingsActivity : AppCompatActivity() {
                 if (imported == null) {
                     Toast.makeText(
                         this,
-                        "Photo saved for “$targetName”. It loads when that profile is active.",
+                        getString(R.string.photo_saved_for_it_loads_when, targetName),
                         Toast.LENGTH_LONG,
                     ).show()
                     return@post
@@ -1032,7 +1030,7 @@ class SettingsActivity : AppCompatActivity() {
         if (missingKey && provider != null) {
             Toast.makeText(
                 this,
-                "Add a ${provider.label} API key from Keys & backup to load ${effective.label}.",
+                getString(R.string.add_a_api_key_from_keys, provider.label, effective.label),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -1046,7 +1044,7 @@ class SettingsActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             } catch (_: Exception) {
-                Toast.makeText(this, "This device has no live wallpaper picker", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.this_device_has_no_live_wallpaper), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1066,7 +1064,7 @@ class SettingsActivity : AppCompatActivity() {
         } catch (
             _: Exception,
         ) {
-            Toast.makeText(this, "No browser available", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.no_browser_available), Toast.LENGTH_SHORT).show()
         }
     }
 

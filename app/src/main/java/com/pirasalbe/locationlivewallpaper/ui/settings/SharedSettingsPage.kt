@@ -16,6 +16,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.ConfigIO
 import com.pirasalbe.locationlivewallpaper.data.KeyProvider
@@ -38,8 +39,8 @@ internal fun SettingsActivity.buildSharedPage(): View {
         TabLayout(this).apply {
             tabMode = TabLayout.MODE_FIXED
             tabGravity = TabLayout.GRAVITY_FILL
-            addTab(newTab().setText("Settings"))
-            addTab(newTab().setText("Advanced"))
+            addTab(newTab().setText(getString(R.string.settings)))
+            addTab(newTab().setText(getString(R.string.advanced)))
         }
     root.addView(sharedTabs, LinearLayout.LayoutParams(-1, -2))
 
@@ -68,12 +69,12 @@ internal fun SettingsActivity.buildSharedPage(): View {
 internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     val content = pageContent()
 
-    content.addView(title("Location", top = 0))
-    locationStatus = body("")
+    content.addView(title(getString(R.string.location), top = 0))
+    locationStatus = body(getString(R.string.text))
     content.addView(locationStatus.apply { setPadding(0, 0, 0, dp(4)) })
     grantLocation =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Grant location access (incl. background)"
+            text = getString(R.string.grant_location_access_incl_background)
             setOnClickListener {
                 foregroundPermissions.launch(
                     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -83,7 +84,7 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     content.addView(grantLocation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     content.addView(
         switchRow(
-            "Allow refresh when wallpaper isn't detected",
+            getString(R.string.allow_refresh_when_wallpaper_isn_t),
             refreshWithoutWallpaper,
         ) {
             refreshWithoutWallpaper = it
@@ -92,14 +93,13 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     )
     content.addView(
         body(
-            "Required for lock-screen-only setups: the system doesn't report the live wallpaper there, so Tasker refreshes would" +
-                "otherwise be skipped. Leave off to avoid needless location updates when the wallpaper isn't applied.",
+            getString(R.string.required_for_lock_screen_only_setups),
         ),
     )
     syncLocationSection()
 
-    content.addView(title("API keys"))
-    keysStatus = body("")
+    content.addView(title(getString(R.string.api_keys)))
+    keysStatus = body(getString(R.string.text))
     content.addView(keysStatus.apply { setPadding(0, 0, 0, dp(4)) })
 
     cartoKeySection =
@@ -117,23 +117,21 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
 
     content.addView(
         weatherKeySection(
-            "Weather API key (OpenWeatherMap)",
-            "OpenWeatherMap API key",
-            "Create a free OpenWeatherMap key",
+            getString(R.string.weather_api_key_openweathermap),
+            getString(R.string.openweathermap_api_key),
+            getString(R.string.create_a_free_openweathermap_key),
             "https://home.openweathermap.org/api_keys",
-            "Only needed when the weather overlay uses OpenWeatherMap. Create a free account and key at openweathermap.org, then" +
-                "paste it here. Open-Meteo needs no key.",
+            getString(R.string.openweathermap_key_help),
             openWeatherKey,
         ) { openWeatherKey = it },
     )
     content.addView(
         weatherKeySection(
-            "Weather API key (Google)",
-            "Google Weather API key",
-            "Create a Google Maps Platform key",
+            getString(R.string.weather_api_key_google),
+            getString(R.string.google_weather_api_key),
+            getString(R.string.create_a_google_maps_platform_key),
             "https://console.cloud.google.com/google/maps-apis/credentials",
-            "Only needed when the weather overlay uses Google Weather. In Google Cloud, enable the Weather API, create an API key," +
-                "restrict it to this app, then paste it here.",
+            getString(R.string.google_weather_key_help),
             googleWeatherKey,
         ) { googleWeatherKey = it },
     )
@@ -144,60 +142,53 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
 internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     val content = pageContent()
 
-    content.addView(title("Backup", top = 0))
+    content.addView(title(getString(R.string.backup), top = 0))
     content.addView(
         body(
-            "Export or import your styles, API keys, and options. The file contains your API keys in plain text, so keep it private." +
-                "The background photo is not included.",
+            getString(R.string.export_or_import_your_styles_api),
         )
             .apply { setPadding(0, 0, 0, dp(4)) },
     )
     val export =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Export configuration"
+            text = getString(R.string.export_configuration)
             setOnClickListener { createBackup.launch(ConfigIO.exportFileName()) }
         }
     content.addView(export, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     val importButton =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Import configuration"
+            text = getString(R.string.import_configuration)
             setOnClickListener { openBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
         }
     content.addView(importButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-    content.addView(title("Tasker"))
+    content.addView(title(getString(R.string.tasker)))
     content.addView(
         body(
-            "Tasker can switch the wallpaper to any saved profile with the Location Live Wallpaper plug-in action. In Tasker, add" +
-                "Plugin → Location Live Wallpaper, then pick a profile (and optionally force a location refresh). A second action," +
-                "Refresh location, only updates the position. API keys stay in the app.",
+            getString(R.string.tasker_can_switch_the_wallpaper_to),
         ),
     )
 
-    content.addView(title("Manual intent"))
-    content.addView(body("Advanced automation can send:"))
+    content.addView(title(getString(R.string.manual_intent)))
+    content.addView(body(getString(R.string.advanced_automation_can_send)))
     content.addView(
         codeBlock(
             this,
-            "Action: ${TaskerReceiver.ACTION_SET}\n" +
-                "Package: com.pirasalbe.locationlivewallpaper\n" +
-                "Extras: style, earth, map_theme, bg_dim,\n" +
-                "photo, clear_photo, refresh, …",
+            getString(R.string.action_npackage_com_pirasalbe_locationlivewallpa, TaskerReceiver.ACTION_SET),
         ),
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
     )
 
-    content.addView(title("Debug"))
+    content.addView(title(getString(R.string.debug)))
     val debugSwitch =
         MaterialSwitch(this).apply {
-            text = "Debug logging"
+            text = getString(R.string.debug_logging)
             isChecked = Prefs.debug(this@buildAdvancedPage)
         }
     content.addView(debugSwitch)
     content.addView(
         body(
-            "Records detailed diagnostics for photo import, rendering and Tasker. Warnings, errors and crashes are always recorded," +
-                "even with this off.",
+            getString(R.string.records_detailed_diagnostics_for_photo_import),
         ),
     )
     debugSwitch.setOnCheckedChangeListener { _, checked ->
@@ -206,14 +197,13 @@ internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     }
     val exportLogs =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "Export logs"
+            text = getString(R.string.export_logs)
             setOnClickListener { createLogs.launch("location-live-wallpaper-logs.txt") }
         }
     content.addView(exportLogs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     content.addView(
         body(
-            "The file contains device info, the current settings (API keys only as set/not set) and the log, including the previous" +
-                "crash if the app stopped unexpectedly.",
+            getString(R.string.the_file_contains_device_info_the),
         ),
     )
 
@@ -346,12 +336,11 @@ internal fun SettingsActivity.hasLocationPermission(): Boolean {
 internal fun SettingsActivity.syncLocationSection() {
     if (!locationStatusReady()) return
     if (hasLocationPermission()) {
-        locationStatus.text = "Location access granted."
+        locationStatus.text = getString(R.string.location_access_granted)
         locationStatus.alpha = 0.72f
         grantLocation.visibility = View.GONE
     } else {
-        locationStatus.text = "The wallpaper needs location access to show your position. Background access lets it refresh while" +
-            "the wallpaper is visible."
+        locationStatus.text = getString(R.string.the_wallpaper_needs_location_access_to)
         locationStatus.alpha = 0.72f
         grantLocation.visibility = View.VISIBLE
     }

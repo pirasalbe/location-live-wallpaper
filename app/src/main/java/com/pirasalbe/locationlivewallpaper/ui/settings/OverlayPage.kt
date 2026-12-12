@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.OverlayDetails
 import com.pirasalbe.locationlivewallpaper.data.OverlayPosition
 import com.pirasalbe.locationlivewallpaper.data.OverlayStyle
@@ -19,18 +20,18 @@ import kotlin.math.roundToInt
 internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     val content = pageContent()
 
-    content.addView(title("Location details", top = 0))
-    content.addView(body("The pin always stays in the center. These options control the details box next to it."))
+    content.addView(title(getString(R.string.location_details), top = 0))
+    content.addView(body(getString(R.string.the_pin_always_stays_in_the)))
 
-    content.addView(label("When to show"))
+    content.addView(label(getString(R.string.when_to_show)))
     val detailsGroup =
         MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val dAuto = toggleButton("Auto")
-    val dAlways = toggleButton("Always")
-    val dNever = toggleButton("Never")
+    val dAuto = toggleButton(getString(R.string.auto))
+    val dAlways = toggleButton(getString(R.string.always))
+    val dNever = toggleButton(getString(R.string.never))
     detailsGroup.addView(dAuto)
     detailsGroup.addView(dAlways)
     detailsGroup.addView(dNever)
@@ -60,17 +61,17 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
         schedulePreview()
     }
     content.addView(detailsGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-    content.addView(body("Auto hides the box on small screens. A missing API key is always shown."))
+    content.addView(body(getString(R.string.auto_hides_the_box_on_small)))
 
     content.addView(detailsOptions)
-    detailsOptions.addView(label("Style"))
+    detailsOptions.addView(label(getString(R.string.style)))
     val styleGroup =
         MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val sMaterial = toggleButton("Material")
-    val sSolid = toggleButton("Solid")
+    val sMaterial = toggleButton(getString(R.string.material))
+    val sSolid = toggleButton(getString(R.string.solid))
     styleGroup.addView(sMaterial)
     styleGroup.addView(sSolid)
     styleGroup.check(if (overlayStyle == OverlayStyle.SOLID) sSolid.id else sMaterial.id)
@@ -81,47 +82,47 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     }
     detailsOptions.addView(styleGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
-    detailsOptions.addView(label("Position"))
+    detailsOptions.addView(label(getString(R.string.position)))
     detailsOptions.addView(
-        dropdownField(this, "Position", OverlayPosition.entries, { it.label }, overlayPosition) {
+        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { it.label }, overlayPosition) {
             overlayPosition = it ?: overlayPosition
             schedulePreview()
         },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
     )
 
-    detailsOptions.addView(label("Lines"))
+    detailsOptions.addView(label(getString(R.string.lines)))
     detailsOptions.addView(
-        switchRow("Place name", overlayShowName) {
+        switchRow(getString(R.string.place_name), overlayShowName) {
             overlayShowName = it
             schedulePreview()
         },
     )
     detailsOptions.addView(
-        switchRow("Coordinates", overlayShowCoords) {
+        switchRow(getString(R.string.coordinates), overlayShowCoords) {
             overlayShowCoords = it
             schedulePreview()
         },
     )
     detailsOptions.addView(
-        switchRow("Updated time", overlayShowUpdated) {
+        switchRow(getString(R.string.updated_time), overlayShowUpdated) {
             overlayShowUpdated = it
             schedulePreview()
         },
     )
     detailsOptions.addView(
-        switchRow("Map style", overlayShowStyle) {
+        switchRow(getString(R.string.map_style), overlayShowStyle) {
             overlayShowStyle = it
             schedulePreview()
         },
     )
-    detailsOptions.addView(body("Updated time and map style share one line; each can be turned off on its own."))
+    detailsOptions.addView(body(getString(R.string.updated_time_and_map_style_share)))
 
-    detailsOptions.addView(label("Fine position (details box)"))
+    detailsOptions.addView(label(getString(R.string.fine_position_details_box)))
     detailsOptions.addView(
         SliderRow(
             this,
-            "Horizontal offset",
+            getString(R.string.horizontal_offset),
             -100f,
             100f,
             5f,
@@ -136,7 +137,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     detailsOptions.addView(
         SliderRow(
             this,
-            "Vertical offset",
+            getString(R.string.vertical_offset),
             -100f,
             100f,
             5f,
@@ -149,38 +150,38 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
         },
     )
 
-    content.addView(title("Weather"))
-    content.addView(body("A second overlay with the current weather icon and temperature, placed independently from the details box."))
+    content.addView(title(getString(R.string.weather)))
+    content.addView(body(getString(R.string.a_second_overlay_with_the_current)))
     val weatherOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     fun syncWeatherOptions() {
         weatherOptions.visibility = if (weatherEnabled) View.VISIBLE else View.GONE
     }
     content.addView(
-        switchRow("Show weather", weatherEnabled) {
+        switchRow(getString(R.string.show_weather), weatherEnabled) {
             weatherEnabled = it
             syncWeatherOptions()
             schedulePreview()
         },
     )
     content.addView(weatherOptions)
-    weatherOptions.addView(label("Provider"))
+    weatherOptions.addView(label(getString(R.string.provider)))
     weatherOptions.addView(
-        dropdownField(this, "Provider", WeatherProvider.entries, { it.label }, weatherProvider) {
+        dropdownField(this, getString(R.string.provider), WeatherProvider.entries, { it.label }, weatherProvider) {
             weatherProvider = it ?: weatherProvider
             schedulePreview()
         },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) },
     )
-    weatherOptions.addView(body("Open-Meteo is free and needs no key. OpenWeatherMap needs an API key in Map & Location."))
-    weatherOptions.addView(label("Temperature unit"))
+    weatherOptions.addView(body(getString(R.string.open_meteo_is_free_and_needs)))
+    weatherOptions.addView(label(getString(R.string.temperature_unit)))
     val unitGroup =
         MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val unitC = toggleButton("°C")
-    val unitF = toggleButton("°F")
+    val unitC = toggleButton(getString(R.string.c))
+    val unitF = toggleButton(getString(R.string.f))
     unitGroup.addView(unitC)
     unitGroup.addView(unitF)
     unitGroup.check(if (weatherUnit == TempUnit.FAHRENHEIT) unitF.id else unitC.id)
@@ -193,7 +194,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     val weatherRefreshRow =
         SliderRow(
             this,
-            "Weather refresh interval",
+            getString(R.string.weather_refresh_interval),
             Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(),
             Prefs.REFRESH_STEP.toFloat(),
@@ -208,7 +209,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
         }
     weatherRefreshRow.visibility = if (weatherRefreshMin == 0) View.GONE else View.VISIBLE
     val followWeather =
-        switchRow("Refresh weather with location", weatherRefreshMin == 0) { follow ->
+        switchRow(getString(R.string.refresh_weather_with_location), weatherRefreshMin == 0) { follow ->
             weatherRefreshMin = if (follow) 0 else weatherRefreshRow.value()?.roundToInt() ?: Prefs.REFRESH_MIN
             weatherRefreshRow.visibility = if (follow) View.GONE else View.VISIBLE
             schedulePreview()
@@ -217,13 +218,12 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     weatherOptions.addView(weatherRefreshRow)
     weatherOptions.addView(
         body(
-            "When following, weather updates together with the location refresh. Turn the switch off to set a separate rate. Battery" +
-                "Saver limits both to once every 4 hours.",
+            getString(R.string.when_following_weather_updates_together_with),
         ),
     )
-    weatherOptions.addView(label("Position"))
+    weatherOptions.addView(label(getString(R.string.position)))
     weatherOptions.addView(
-        dropdownField(this, "Position", OverlayPosition.entries, { it.label }, weatherPosition) {
+        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { it.label }, weatherPosition) {
             weatherPosition = it ?: weatherPosition
             schedulePreview()
         },
@@ -232,7 +232,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     weatherOptions.addView(
         SliderRow(
             this,
-            "Horizontal offset",
+            getString(R.string.horizontal_offset),
             -100f,
             100f,
             5f,
@@ -247,7 +247,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     weatherOptions.addView(
         SliderRow(
             this,
-            "Vertical offset",
+            getString(R.string.vertical_offset),
             -100f,
             100f,
             5f,

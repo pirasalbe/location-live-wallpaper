@@ -8,6 +8,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.MapStyle
 import com.pirasalbe.locationlivewallpaper.data.MapTheme
 import com.pirasalbe.locationlivewallpaper.data.Prefs
@@ -25,23 +26,23 @@ import com.google.android.material.R as M
 internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     val content = pageContent()
 
-    content.addView(title("Mode", top = 0))
+    content.addView(title(getString(R.string.mode), top = 0))
     modeGroup =
         MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    bMap = toggleButton("Map")
-    bEarth = toggleButton("Earth")
+    bMap = toggleButton(getString(R.string.map))
+    bEarth = toggleButton(getString(R.string.earth))
     modeGroup.addView(bMap)
     modeGroup.addView(bEarth)
     modeGroup.check(if (earth) bEarth.id else bMap.id)
     content.addView(modeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
     mapSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    mapSection.addView(title("Map style"))
+    mapSection.addView(title(getString(R.string.map_style)))
     mapSection.addView(
-        body("Some styles need a free API key. Add keys in Keys & backup.")
+        body(getString(R.string.some_styles_need_a_free_api))
             .apply { setPadding(0, 0, 0, dp(4)) },
     )
 
@@ -51,8 +52,8 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val modeManual = toggleButton("Manual")
-    val modeAuto = toggleButton("Auto system")
+    val modeManual = toggleButton(getString(R.string.manual))
+    val modeAuto = toggleButton(getString(R.string.auto_system))
     styleModeGroup.addView(modeManual)
     styleModeGroup.addView(modeAuto)
     styleModeGroup.check(if (styleSelection == StyleSelection.AUTO_SYSTEM) modeAuto.id else modeManual.id)
@@ -66,7 +67,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
 
     manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     manualStyleSection.addView(
-        dropdownField(this, "Style", MapStyle.entries, { it.label }, style) {
+        dropdownField(this, getString(R.string.style), MapStyle.entries, { it.label }, style) {
             style = it ?: style
             schedulePreview()
         },
@@ -75,10 +76,10 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     mapSection.addView(manualStyleSection)
 
     lightStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    lightStyleSection.addView(title("Light style"))
-    lightStyleSection.addView(body("Used in Android light mode.").apply { setPadding(0, 0, 0, dp(4)) })
+    lightStyleSection.addView(title(getString(R.string.light_style)))
+    lightStyleSection.addView(body(getString(R.string.used_in_android_light_mode)).apply { setPadding(0, 0, 0, dp(4)) })
     lightStyleSection.addView(
-        dropdownField(this, "Light style", MapStyle.entries, { it.label }, lightStyle) {
+        dropdownField(this, getString(R.string.light_style), MapStyle.entries, { it.label }, lightStyle) {
             lightStyle = it ?: lightStyle
             schedulePreview()
         },
@@ -86,10 +87,10 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     mapSection.addView(lightStyleSection)
 
     darkStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    darkStyleSection.addView(title("Dark style"))
-    darkStyleSection.addView(body("Used in Android dark mode.").apply { setPadding(0, 0, 0, dp(4)) })
+    darkStyleSection.addView(title(getString(R.string.dark_style)))
+    darkStyleSection.addView(body(getString(R.string.used_in_android_dark_mode)).apply { setPadding(0, 0, 0, dp(4)) })
     darkStyleSection.addView(
-        dropdownField(this, "Dark style", MapStyle.entries, { it.label }, darkStyle) {
+        dropdownField(this, getString(R.string.dark_style), MapStyle.entries, { it.label }, darkStyle) {
             darkStyle = it ?: darkStyle
             schedulePreview()
         },
@@ -126,9 +127,9 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
         },
     )
 
-    mapSection.addView(title("Overlay theme"))
+    mapSection.addView(title(getString(R.string.overlay_theme)))
     mapSection.addView(
-        body("Choose a light or dark pin/label overlay. “Match style” follows the effective map.")
+        body(getString(R.string.choose_a_light_or_dark_pin))
             .apply { setPadding(0, 0, 0, dp(4)) },
     )
     val themeGroup =
@@ -136,9 +137,9 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val themeAuto = toggleButton("Match style")
-    val themeLight = toggleButton("Light")
-    val themeDark = toggleButton("Dark")
+    val themeAuto = toggleButton(getString(R.string.match_style))
+    val themeLight = toggleButton(getString(R.string.light))
+    val themeDark = toggleButton(getString(R.string.dark))
     themeGroup.addView(themeAuto)
     themeGroup.addView(themeLight)
     themeGroup.addView(themeDark)
@@ -163,11 +164,11 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     content.addView(mapSection)
 
     earthSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    earthSection.addView(title("Earth view"))
+    earthSection.addView(title(getString(R.string.earth_view)))
     earthSection.addView(
         SliderRow(
             this,
-            "Zoom",
+            getString(R.string.zoom),
             1f,
             3f,
             0.1f,
@@ -184,7 +185,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     earthSection.addView(
         SliderRow(
             this,
-            "Tilt (up / down)",
+            getString(R.string.tilt_up_down),
             0f,
             50f,
             1f,
@@ -201,7 +202,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     earthSection.addView(
         SliderRow(
             this,
-            "Rotate (left / right)",
+            getString(R.string.rotate_left_right),
             -70f,
             70f,
             1f,
@@ -217,7 +218,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     )
     cloudsSwitch =
         MaterialSwitch(this).apply {
-            text = "Show clouds / weather imagery"
+            text = getString(R.string.show_clouds_weather_imagery)
             isChecked = clouds
         }
     earthSection.addView(cloudsSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
@@ -226,7 +227,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     content.addView(
         SliderRow(
             this,
-            "Refresh interval",
+            getString(R.string.refresh_interval),
             Prefs.REFRESH_MIN.toFloat(),
             Prefs.REFRESH_MAX.toFloat(),
             Prefs.REFRESH_STEP.toFloat(),
@@ -242,14 +243,13 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     )
     content.addView(
         body(
-            "The wallpaper re-renders when it becomes visible and on this interval while visible. On Battery Saver, refreshes are" +
-                "limited to at most once every 4 hours. Longer intervals use less battery.",
+            getString(R.string.the_wallpaper_re_renders_when_it),
         )
             .apply { setPadding(0, dp(4), 0, 0) },
     )
 
     content.addView(
-        body("Changes are saved automatically. Use Set wallpaper to choose this live wallpaper.")
+        body(getString(R.string.changes_are_saved_automatically_use_set))
             .apply {
                 setPadding(0, dp(24), 0, 0)
                 alpha = 0.6f

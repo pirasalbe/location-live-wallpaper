@@ -14,6 +14,7 @@ import com.google.android.material.slider.Slider
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.pirasalbe.locationlivewallpaper.R
 import kotlin.math.roundToInt
 import com.google.android.material.R as M
 
@@ -184,7 +185,7 @@ class SliderRow(
     private fun enabled() = !optional || toggle.isChecked
 
     private fun updateText() {
-        valueText.text = if (optional && !toggle.isChecked) "unchanged" else format(slider.value)
+        valueText.text = if (optional && !toggle.isChecked) context.getString(R.string.unchanged) else format(slider.value)
     }
 
     private fun snap(value: Float): Float {

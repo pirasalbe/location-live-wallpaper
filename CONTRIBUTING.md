@@ -61,6 +61,16 @@ and fake only at a boundary (see `Net.download` or `Weather.fetcher`).
    mapping fails there.
 4. Update the README and `fastlane/.../changelogs/<versionCode>.txt`.
 
+## Translations
+
+- English is the source: `app/src/main/res/values/strings.xml`. Never hard-code UI text - lint
+  (`HardcodedUiString`, `HardcodedText`, `SetTextI18n`) fails the build otherwise.
+- Add a language with `app/src/main/res/values-<language>/strings.xml`, keeping the keys and the
+  positional placeholders (`%1$s`) intact and escaping `'`, `"` and `&` correctly.
+- The per-app language list is generated at build time (`generateLocaleConfig`), so a new
+  `values-*` folder is enough for Android to offer the language.
+- Weblate is used for translations (see README); PRs with new languages are also accepted.
+
 ## Commits and releases
 
 - One logical change per commit, imperative subject (`Fix profile mixing`, not `fixed stuff`).

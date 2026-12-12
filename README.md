@@ -289,6 +289,13 @@ Gradle wrapper. For a submission:
 Build, test and style instructions are in [CONTRIBUTING.md](CONTRIBUTING.md); the release
 history is in [CHANGELOG.md](CHANGELOG.md).
 
+## Translating
+
+Every user-visible string lives in `app/src/main/res/values/strings.xml`. Translations go into
+`app/src/main/res/values-<language>/strings.xml` and are selectable per app in the system settings.
+Translation contributions are managed through Weblate (the project page will be linked here once it
+is set up); pull requests adding a `values-<language>` folder are welcome in the meantime.
+
 ## License
 
 Copyright (C) 2026 pirasalbe.

@@ -11,22 +11,22 @@ import com.google.android.material.R as M
 internal fun SettingsActivity.buildInfoPage(): ScrollView {
     val content = pageContent()
 
-    content.addView(title("Location Live Wallpaper", big = true))
-    content.addView(body("A live wallpaper that shows your location on a map or the Earth, optionally over your own photo."))
+    content.addView(title(getString(R.string.app_name), big = true))
+    content.addView(body(getString(R.string.a_live_wallpaper_that_shows_your)))
     content.addView(
-        body("Version ${appVersion()} · GPL-3.0-or-later")
+        body(getString(R.string.version_gpl_3_0_or_later, appVersion()))
             .apply { setPadding(0, dp(8), 0, 0) },
     )
 
     val github =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = "View on GitHub"
+            text = getString(R.string.view_on_github)
             setIconResource(R.drawable.ic_open_in_new)
             setOnClickListener { openUrl("https://github.com/pirasalbe/location-live-wallpaper") }
         }
     content.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     content.addView(
-        body("https://github.com/pirasalbe/location-live-wallpaper")
+        body(getString(R.string.https_github_com_pirasalbe_location_live))
             .apply {
                 setPadding(0, dp(8), 0, 0)
                 alpha = 0.6f
@@ -35,8 +35,7 @@ internal fun SettingsActivity.buildInfoPage(): ScrollView {
 
     content.addView(
         body(
-            "Map imagery is provided by CARTO, MapTiler, Esri, OpenTopoMap and NASA GIBS. Check each provider's terms before" +
-                "redistributing the app.",
+            getString(R.string.map_imagery_is_provided_by_carto),
         )
             .apply { setPadding(0, dp(16), 0, 0) },
     )
