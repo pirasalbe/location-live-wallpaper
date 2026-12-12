@@ -1,3 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="wallpaper_description">Mostra la tua posizione attuale sulla mappa o sulla Terra, opzionalmente sovrapposta ad una foto.</string>
 </resources>
