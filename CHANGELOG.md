@@ -6,6 +6,13 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 ## Unreleased
 
 ### Added
+- Custom lint check (`HardcodedUiString`) for hard-coded UI text in Kotlin, alongside lint's
+  `HardcodedText`/`SetTextI18n`. It reports as a warning until the strings are extracted.
+
+### Fixed
+- The page scrollbar no longer overlaps the settings content (it reserves its width).
+
+### Added
 - Integration tests are tagged (`@Category(IntegrationTest)`) and can be run separately with
   `-PtestCategory=unit|integration`; the default task and CI still run every test.
 

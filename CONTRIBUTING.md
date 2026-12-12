@@ -45,7 +45,10 @@ and fake only at a boundary (see `Net.download` or `Weather.fetcher`).
   `fix`, `width`). Single letters only where conventional: loop indices `i`/`j`, tile coordinates
   `x`/`y`/`z`, RGB channels `r`/`g`/`b`, and `e` in `catch`. Rename rather than abbreviate.
 - Comments must describe the current code - update or delete them when behavior changes.
-- User-visible text belongs in `res/values/strings.xml`.
+- User-visible text belongs in `res/values/strings.xml`. The custom lint check
+  `HardcodedUiString` (module `:lint`) flags literals passed to UI builders or assigned to
+  `text`/`contentDescription`/`hint`, and lint's `HardcodedText`/`SetTextI18n` are enabled too;
+  `./gradlew :app:lintDebug` shows the findings.
 - Keep the anti-feature list honest: the app talks to third-party map/weather services
   (`NonFreeNet`).
 
