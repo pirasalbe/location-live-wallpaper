@@ -293,8 +293,9 @@ history is in [CHANGELOG.md](CHANGELOG.md).
 
 Every user-visible string lives in `app/src/main/res/values/strings.xml`. Translations go into
 `app/src/main/res/values-<language>/strings.xml` and are selectable per app in the system settings.
-Translation contributions are managed through Weblate (the project page will be linked here once it
-is set up); pull requests adding a `values-<language>` folder are welcome in the meantime.
+Translation contributions are managed through
+[Weblate](https://hosted.weblate.org/projects/location-live-wallpaper/); pull requests adding a
+`values-<language>` folder are welcome too.
 
 ## License
 
