@@ -69,7 +69,8 @@ and fake only at a boundary (see `Net.download` or `Weather.fetcher`).
   positional placeholders (`%1$s`) intact and escaping `'`, `"` and `&` correctly.
 - The per-app language list is generated at build time (`generateLocaleConfig`), so a new
   `values-*` folder is enough for Android to offer the language.
-- Weblate is used for translations (see README); PRs with new languages are also accepted.
+- Weblate is used for translations: https://hosted.weblate.org/projects/location-live-wallpaper/
+  (PRs with new languages are also accepted).
 
 ## Commits and releases
 
