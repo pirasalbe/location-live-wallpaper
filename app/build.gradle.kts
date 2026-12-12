@@ -111,4 +111,19 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricRuntime.singleFile.parent)
+
+    // The plain task runs every test (that is what CI and the build use). Filter locally with
+    // -PtestCategory=unit or -PtestCategory=integration. Categories are passed by name: the
+    // marker interface lives in the test source set, not on the build script classpath.
+    val category = providers.gradleProperty("testCategory").orNull
+    if (category != null) {
+        val integration = "com.pirasalbe.locationlivewallpaper.testing.IntegrationTest"
+        useJUnit {
+            when (category) {
+                "unit" -> excludeCategories(integration)
+                "integration" -> includeCategories(integration)
+                else -> error("Unknown testCategory '$category' (use unit or integration)")
+            }
+        }
+    }
 }

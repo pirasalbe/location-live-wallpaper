@@ -5,6 +5,12 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 
 ## Unreleased
 
+### Added
+- Integration tests are tagged (`@Category(IntegrationTest)`) and can be run separately with
+  `-PtestCategory=unit|integration`; the default task and CI still run every test.
+
+## 1.0.19
+
 ### Changed
 - Weather providers are separate classes behind a common interface; the selected provider is
   still stored per profile (internal, no visible change).

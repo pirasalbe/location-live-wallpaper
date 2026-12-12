@@ -15,8 +15,10 @@ you agree that your changes are distributed under the same license.
 ./gradlew assembleDebug assembleRelease lintDebug --no-daemon
 ./gradlew ktlintCheck --no-daemon             # required formatting check
 ./gradlew ktlintFormat --no-daemon            # apply the formatting
-./gradlew testDebugUnitTest --no-daemon
-./gradlew koverHtmlReportDebug --no-daemon    # coverage report
+./gradlew testDebugUnitTest --no-daemon                          # all tests
+./gradlew testDebugUnitTest -PtestCategory=unit --no-daemon      # unit tests only
+./gradlew testDebugUnitTest -PtestCategory=integration --no-daemon  # activity-level tests only
+./gradlew koverHtmlReportDebug --no-daemon                       # coverage report
 ```
 
 CI runs `ktlintCheck`, `lintDebug` and `testDebugUnitTest`, so a pull request must pass all three.

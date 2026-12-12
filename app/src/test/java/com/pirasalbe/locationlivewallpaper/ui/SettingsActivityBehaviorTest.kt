@@ -15,12 +15,14 @@ import com.google.android.material.textfield.TextInputLayout
 import com.pirasalbe.locationlivewallpaper.data.MapStyle
 import com.pirasalbe.locationlivewallpaper.data.Net
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.testing.IntegrationTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +34,7 @@ import java.time.Duration
  * Behavior of the settings screen while its pages are extracted into their own files:
  * every tab builds, controls save the right setting, and full screen toggles the chrome.
  */
+@Category(IntegrationTest::class)
 @RunWith(RobolectricTestRunner::class)
 class SettingsActivityBehaviorTest {
     private lateinit var controller: ActivityController<SettingsActivity>

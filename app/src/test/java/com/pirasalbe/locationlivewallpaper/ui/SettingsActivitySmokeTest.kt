@@ -4,15 +4,18 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.pirasalbe.locationlivewallpaper.testing.IntegrationTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /** The activity must keep launching and navigating while its pages are split up. */
+@Category(IntegrationTest::class)
 @RunWith(RobolectricTestRunner::class)
 class SettingsActivitySmokeTest {
     private fun descendants(group: ViewGroup): Sequence<View> =
