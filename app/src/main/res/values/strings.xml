@@ -146,4 +146,10 @@
     <string name="google_weather_api_key">Google Weather API key</string>
     <string name="create_a_google_maps_platform_key">Create a Google Maps Platform key</string>
     <string name="google_weather_key_help">Only needed when the weather overlay uses Google Weather. In Google Cloud, enable the Weather API, create an API key, restrict it to this app, then paste it here.</string>
+    <string name="background_photo_updated">Background photo updated</string>
+    <string name="could_not_read_that_image_see_info">Could not read that image. See Info → Export logs for details.</string>
+    <string name="configuration_exported">Configuration exported</string>
+    <string name="export_failed">Export failed</string>
+    <string name="logs_exported">Logs exported</string>
+    <string name="could_not_export_logs">Could not export logs</string>
 </resources>

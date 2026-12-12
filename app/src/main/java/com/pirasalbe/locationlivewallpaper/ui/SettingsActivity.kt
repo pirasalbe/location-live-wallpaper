@@ -940,9 +940,9 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(
                     this,
                     if (imported) {
-                        "Background photo updated"
+                        getString(R.string.background_photo_updated)
                     } else {
-                        "Could not read that image. See Info → Export logs for details."
+                        getString(R.string.could_not_read_that_image_see_info)
                     },
                     Toast.LENGTH_LONG,
                 ).show()
@@ -968,7 +968,11 @@ class SettingsActivity : AppCompatActivity() {
                 }.getOrDefault(false)
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                Toast.makeText(this, if (exported) "Configuration exported" else "Export failed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (exported) getString(R.string.configuration_exported) else getString(R.string.export_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -983,7 +987,11 @@ class SettingsActivity : AppCompatActivity() {
                 }.onFailure { AppLog.w("Settings", "Could not export logs", it) }.getOrDefault(false)
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                Toast.makeText(this, if (written) "Logs exported" else "Could not export logs", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (written) getString(R.string.logs_exported) else getString(R.string.could_not_export_logs),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }

@@ -13,6 +13,7 @@ import org.jetbrains.uast.UBinaryExpression
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UElement
 import org.jetbrains.uast.UExpression
+import org.jetbrains.uast.UIfExpression
 import org.jetbrains.uast.ULiteralExpression
 import org.jetbrains.uast.UPolyadicExpression
 import org.jetbrains.uast.UReferenceExpression
@@ -21,7 +22,9 @@ import org.jetbrains.uast.UastCallKind
 
 /**
  * Flags user-visible text that is written as a literal in Kotlin instead of coming from
- * `res/values/strings.xml`. Lint's own `HardcodedText` only sees XML layouts, and this app builds
+ * `res/values/strings.xml`. It understands literals, templates/concatenations, if-expressions,
+ * UI builder calls, text/contentDescription/hint assignments and their setters; a literal buried
+ * inside a `when` branch is not detected. Lint's own `HardcodedText` only sees XML layouts, and this app builds
  * its whole UI in code, so this covers the programmatic side.
  */
 class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
@@ -52,6 +55,8 @@ class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
         when (expression) {
             is ULiteralExpression -> expression.value is String
             is UPolyadicExpression -> expression.operands.any { isHardcodedText(it) }
+            is UIfExpression ->
+                listOfNotNull(expression.thenExpression, expression.elseExpression).any { isHardcodedText(it) }
             else -> false
         }
 
