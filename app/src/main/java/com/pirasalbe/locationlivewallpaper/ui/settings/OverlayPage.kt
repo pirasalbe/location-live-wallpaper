@@ -21,9 +21,9 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     val content = pageContent()
 
     content.addView(title(getString(R.string.location_details), top = 0))
-    content.addView(body(getString(R.string.the_pin_always_stays_in_the)))
+    content.addView(body(getString(R.string.overlay_pin_description)))
 
-    content.addView(label(getString(R.string.when_to_show)))
+    content.addView(label(getString(R.string.overlay_details_when)))
     val detailsGroup =
         MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
@@ -84,7 +84,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
 
     detailsOptions.addView(label(getString(R.string.position)))
     detailsOptions.addView(
-        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { it.label }, overlayPosition) {
+        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { getString(it.labelRes) }, overlayPosition) {
             overlayPosition = it ?: overlayPosition
             schedulePreview()
         },
@@ -151,7 +151,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     )
 
     content.addView(title(getString(R.string.weather)))
-    content.addView(body(getString(R.string.a_second_overlay_with_the_current)))
+    content.addView(body(getString(R.string.overlay_weather_description)))
     val weatherOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     fun syncWeatherOptions() {
@@ -167,7 +167,7 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     content.addView(weatherOptions)
     weatherOptions.addView(label(getString(R.string.provider)))
     weatherOptions.addView(
-        dropdownField(this, getString(R.string.provider), WeatherProvider.entries, { it.label }, weatherProvider) {
+        dropdownField(this, getString(R.string.provider), WeatherProvider.entries, { getString(it.labelRes) }, weatherProvider) {
             weatherProvider = it ?: weatherProvider
             schedulePreview()
         },
@@ -180,8 +180,8 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
             isSingleSelection = true
             isSelectionRequired = true
         }
-    val unitC = toggleButton(getString(R.string.c))
-    val unitF = toggleButton(getString(R.string.f))
+    val unitC = toggleButton(getString(R.string.temp_unit_celsius))
+    val unitF = toggleButton(getString(R.string.temp_unit_fahrenheit))
     unitGroup.addView(unitC)
     unitGroup.addView(unitF)
     unitGroup.check(if (weatherUnit == TempUnit.FAHRENHEIT) unitF.id else unitC.id)
@@ -218,12 +218,12 @@ internal fun SettingsActivity.buildOverlayPage(): ScrollView {
     weatherOptions.addView(weatherRefreshRow)
     weatherOptions.addView(
         body(
-            getString(R.string.when_following_weather_updates_together_with),
+            getString(R.string.overlay_weather_follow_note),
         ),
     )
     weatherOptions.addView(label(getString(R.string.position)))
     weatherOptions.addView(
-        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { it.label }, weatherPosition) {
+        dropdownField(this, getString(R.string.position), OverlayPosition.entries, { getString(it.labelRes) }, weatherPosition) {
             weatherPosition = it ?: weatherPosition
             schedulePreview()
         },

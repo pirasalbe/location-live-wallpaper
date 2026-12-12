@@ -75,7 +75,7 @@ class TaskerReceiver : BroadcastReceiver() {
         fun styleName(name: String?): MapStyle? =
             name?.let { candidate ->
                 MapStyle.entries.firstOrNull {
-                    it.name.equals(candidate, true) || it.label.equals(candidate, true)
+                    it.name.equals(candidate, true)
                 }
             }
 
@@ -83,11 +83,11 @@ class TaskerReceiver : BroadcastReceiver() {
         styleName(string("light_style"))?.let { settings = settings.copy(lightStyle = it) }
         styleName(string("dark_style"))?.let { settings = settings.copy(darkStyle = it) }
         string("style_selection")?.let { value ->
-            StyleSelection.entries.firstOrNull { it.name.equals(value, true) || it.label.equals(value, true) }
+            StyleSelection.entries.firstOrNull { it.name.equals(value, true) }
                 ?.let { settings = settings.copy(styleSelection = it) }
         }
         string("map_theme")?.let { value ->
-            MapTheme.entries.firstOrNull { it.name.equals(value, true) || it.label.equals(value, true) }
+            MapTheme.entries.firstOrNull { it.name.equals(value, true) }
                 ?.let { settings = settings.copy(mapTheme = it) }
         }
         bool("earth")?.let { settings = settings.copy(earth = it) }

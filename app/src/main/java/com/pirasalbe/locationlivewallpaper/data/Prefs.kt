@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.PowerManager
+import androidx.annotation.StringRes
+import com.pirasalbe.locationlivewallpaper.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -12,133 +14,149 @@ import java.io.File
 private const val C = "https://a.basemaps.cartocdn.com"
 
 enum class KeyProvider(
-    val label: String,
-    val hint: String,
-    val button: String,
-    val instructions: String,
+    @StringRes val labelRes: Int,
+    @StringRes val hintRes: Int,
+    @StringRes val buttonRes: Int,
+    @StringRes val instructionsRes: Int,
     val keyUrl: String,
 ) {
     CARTO(
-        "CARTO",
-        "CARTO API key",
-        "Request a free CARTO key",
-        "CARTO raster basemaps require a free API key. Request one at carto.com/basemaps/apikey " +
-            "(no account needed), then paste it here. Without a key CARTO tiles show an “API key required” watermark.",
+        R.string.key_provider_carto,
+        R.string.key_carto_hint,
+        R.string.key_carto_button,
+        R.string.key_carto_instructions,
         "https://carto.com/basemaps/apikey/",
     ),
     MAPTILER(
-        "MapTiler",
-        "MapTiler API key",
-        "Open MapTiler API keys",
-        "This style is hosted by MapTiler. Sign in (or create a free account) at MapTiler Cloud, open API keys, " +
-            "create a key, then paste it here. Without a key the map stays blank.",
+        R.string.key_provider_maptiler,
+        R.string.key_maptiler_hint,
+        R.string.key_maptiler_button,
+        R.string.key_maptiler_instructions,
         "https://cloud.maptiler.com/account/keys/",
     ),
 }
 
 /** Overlay theme. AUTO follows the effective map style. */
-enum class MapTheme(val label: String) {
-    AUTO("Match style"),
-    LIGHT("Light"),
-    DARK("Dark"),
+enum class MapTheme(
+    @StringRes val labelRes: Int,
+) {
+    AUTO(R.string.map_theme_auto),
+    LIGHT(R.string.map_theme_light),
+    DARK(R.string.map_theme_dark),
 }
 
 /** Manual = always use `style`. AUTO_SYSTEM = use `lightStyle`/`darkStyle` based on Android system mode. */
-enum class StyleSelection(val label: String) {
-    MANUAL("Manual"),
-    AUTO_SYSTEM("Auto system"),
+enum class StyleSelection(
+    @StringRes val labelRes: Int,
+) {
+    MANUAL(R.string.style_selection_manual),
+    AUTO_SYSTEM(R.string.style_selection_auto),
 }
 
 /** When the location details box is drawn under/over the pin. AUTO follows the wallpaper size. */
-enum class OverlayDetails(val label: String) {
-    AUTO("Auto (by screen size)"),
-    ALWAYS("Always"),
-    NEVER("Never"),
+enum class OverlayDetails(
+    @StringRes val labelRes: Int,
+) {
+    AUTO(R.string.overlay_details_auto),
+    ALWAYS(R.string.overlay_details_always),
+    NEVER(R.string.overlay_details_never),
 }
 
 /** MATERIAL = translucent themed box. SOLID = fully opaque box. */
-enum class OverlayStyle(val label: String) {
-    MATERIAL("Material"),
-    SOLID("Solid"),
+enum class OverlayStyle(
+    @StringRes val labelRes: Int,
+) {
+    MATERIAL(R.string.overlay_style_material),
+    SOLID(R.string.overlay_style_solid),
 }
 
 /** Where the details box is placed. The pin itself always stays centered. */
-enum class OverlayPosition(val label: String) {
-    BOTTOM_CENTER("Bottom center"),
-    BOTTOM_START("Bottom left"),
-    BOTTOM_END("Bottom right"),
-    TOP_CENTER("Top center"),
-    TOP_START("Top left"),
-    TOP_END("Top right"),
+enum class OverlayPosition(
+    @StringRes val labelRes: Int,
+) {
+    BOTTOM_CENTER(R.string.overlay_position_bottom_center),
+    BOTTOM_START(R.string.overlay_position_bottom_start),
+    BOTTOM_END(R.string.overlay_position_bottom_end),
+    TOP_CENTER(R.string.overlay_position_top_center),
+    TOP_START(R.string.overlay_position_top_start),
+    TOP_END(R.string.overlay_position_top_end),
 }
 
 /** Source of the current temperature shown by the weather overlay. */
-enum class WeatherProvider(val label: String) {
-    OPEN_METEO("Open-Meteo (free)"),
-    OPEN_WEATHER_MAP("OpenWeatherMap (API key)"),
-    GOOGLE("Google Weather (API key)"),
+enum class WeatherProvider(
+    @StringRes val labelRes: Int,
+) {
+    OPEN_METEO(R.string.weather_provider_open_meteo),
+    OPEN_WEATHER_MAP(R.string.weather_provider_openweathermap),
+    GOOGLE(R.string.weather_provider_google),
 }
 
-enum class TempUnit(val label: String) {
-    CELSIUS("°C"),
-    FAHRENHEIT("°F"),
+enum class TempUnit(
+    @StringRes val labelRes: Int,
+) {
+    CELSIUS(R.string.temp_unit_celsius),
+    FAHRENHEIT(R.string.temp_unit_fahrenheit),
 }
 
 enum class MapStyle(
-    val label: String,
+    @StringRes val labelRes: Int,
     val url: String,
     val dark: Boolean,
     val duo: Pair<Int, Int>? = null,
     val keyProvider: KeyProvider? = null,
 ) {
     VOYAGER(
-        "Voyager (Google Maps-like)",
+        R.string.map_style_voyager,
         "$C/rastertiles/voyager/{z}/{x}/{y}@2x.png?key={key}",
         false,
         keyProvider = KeyProvider.CARTO,
     ),
     LIGHT(
-        "Light minimal",
+        R.string.map_style_light,
         "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
         false,
         keyProvider = KeyProvider.CARTO,
     ),
     DARK(
-        "Dark",
+        R.string.map_style_dark,
         "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
         true,
         keyProvider = KeyProvider.CARTO,
     ),
     DUSK(
-        "Dusk (duotone)",
+        R.string.map_style_dusk,
         "$C/dark_all/{z}/{x}/{y}@2x.png?key={key}",
         true,
         0xFF14123A.toInt() to 0xFFFF9EC4.toInt(),
         keyProvider = KeyProvider.CARTO,
     ),
     SAND(
-        "Sand (duotone)",
+        R.string.map_style_sand,
         "$C/light_all/{z}/{x}/{y}@2x.png?key={key}",
         false,
         0xFF5B4636.toInt() to 0xFFF7EEDD.toInt(),
         keyProvider = KeyProvider.CARTO,
     ),
-    TOPO("Terrain", "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", false),
-    SAT("Satellite", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", true),
+    TOPO(R.string.map_style_terrain, "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", false),
+    SAT(
+        R.string.map_style_satellite,
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        true,
+    ),
     MAPTILER_STREETS(
-        "MapTiler Streets (API key)",
+        R.string.map_style_maptiler_streets,
         "https://api.maptiler.com/maps/streets-v4/{z}/{x}/{y}@2x.png?key={key}",
         false,
         keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_OUTDOOR(
-        "MapTiler Outdoor (API key)",
+        R.string.map_style_maptiler_outdoor,
         "https://api.maptiler.com/maps/outdoor-v4/{z}/{x}/{y}@2x.png?key={key}",
         false,
         keyProvider = KeyProvider.MAPTILER,
     ),
     MAPTILER_WATERCOLOR(
-        "MapTiler Watercolor (API key)",
+        R.string.map_style_maptiler_watercolor,
         "https://api.maptiler.com/maps/aquarelle-v4/{z}/{x}/{y}@2x.png?key={key}",
         false,
         keyProvider = KeyProvider.MAPTILER,

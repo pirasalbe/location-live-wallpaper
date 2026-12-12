@@ -12,7 +12,7 @@ internal fun SettingsActivity.buildInfoPage(): ScrollView {
     val content = pageContent()
 
     content.addView(title(getString(R.string.app_name), big = true))
-    content.addView(body(getString(R.string.a_live_wallpaper_that_shows_your)))
+    content.addView(body(getString(R.string.info_app_description)))
     content.addView(
         body(getString(R.string.version_gpl_3_0_or_later, appVersion()))
             .apply { setPadding(0, dp(8), 0, 0) },
@@ -26,7 +26,7 @@ internal fun SettingsActivity.buildInfoPage(): ScrollView {
         }
     content.addView(github, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     content.addView(
-        body(getString(R.string.https_github_com_pirasalbe_location_live))
+        body(getString(R.string.info_github_url))
             .apply {
                 setPadding(0, dp(8), 0, 0)
                 alpha = 0.6f

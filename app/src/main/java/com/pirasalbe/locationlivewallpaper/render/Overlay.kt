@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.text.TextPaint
 import android.text.TextUtils
+import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.MapStyle
 import com.pirasalbe.locationlivewallpaper.data.OverlayDetails
@@ -48,11 +49,12 @@ object Overlay {
         paint.color = accent
         canvas.drawCircle(centerX, centerY, pinRadius, paint)
 
-        drawDetails(canvas, width, height, densityUnit, sizeClass, fix, dark, settings, mapStyle, paint)
+        drawDetails(context, canvas, width, height, densityUnit, sizeClass, fix, dark, settings, mapStyle, paint)
         if (settings.weatherEnabled) drawWeather(context, canvas, width, height, densityUnit, dark, settings, paint)
     }
 
     private fun drawDetails(
+        context: Context,
         canvas: Canvas,
         width: Int,
         height: Int,
@@ -78,21 +80,32 @@ object Overlay {
 
         val lines = mutableListOf<String>()
         if (needsKey) {
-            lines += "Add ${mapStyle.keyProvider?.label ?: "an"} API key in settings"
+            lines +=
+                context.getString(
+                    R.string.add_api_key_in_settings,
+                    mapStyle.keyProvider?.let { context.getString(it.labelRes) }.orEmpty(),
+                )
         } else {
             if (settings.overlayShowName && fix.name.isNotBlank()) lines += fix.name
             if (settings.overlayShowCoords) {
                 val latDir = if (fix.lat >= 0) "N" else "S"
                 val lonDir = if (fix.lon >= 0) "E" else "W"
-                lines += String.format(Locale.US, "%.3f°%settings  %.3f°%settings", abs(fix.lat), latDir, abs(fix.lon), lonDir)
+                lines += String.format(Locale.US, "%.3f°%s  %.3f°%s", abs(fix.lat), latDir, abs(fix.lon), lonDir)
             }
             // Time and style share one line but can be turned off independently.
             val updated =
                 buildList {
                     if (settings.overlayShowUpdated) {
-                        add("Updated " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(fix.time)))
+                        add(
+                            context.getString(
+                                R.string.updated_at,
+                                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(fix.time)),
+                            ),
+                        )
                     }
-                    if (settings.overlayShowStyle) add(if (settings.earth) "Earth" else mapStyle.label)
+                    if (settings.overlayShowStyle) {
+                        add(if (settings.earth) context.getString(R.string.earth) else context.getString(mapStyle.labelRes))
+                    }
                 }.joinToString(" · ")
             if (updated.isNotBlank()) lines += updated
         }

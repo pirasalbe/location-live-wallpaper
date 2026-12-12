@@ -10,6 +10,7 @@ import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
 import com.android.tools.lint.detector.api.SourceCodeScanner
 import org.jetbrains.uast.UBinaryExpression
+import org.jetbrains.uast.UBlockExpression
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UElement
 import org.jetbrains.uast.UExpression
@@ -17,14 +18,16 @@ import org.jetbrains.uast.UIfExpression
 import org.jetbrains.uast.ULiteralExpression
 import org.jetbrains.uast.UPolyadicExpression
 import org.jetbrains.uast.UReferenceExpression
+import org.jetbrains.uast.USwitchClauseExpressionWithBody
+import org.jetbrains.uast.USwitchExpression
 import org.jetbrains.uast.UastBinaryOperator
 import org.jetbrains.uast.UastCallKind
 
 /**
  * Flags user-visible text that is written as a literal in Kotlin instead of coming from
  * `res/values/strings.xml`. It understands literals, templates/concatenations, if-expressions,
- * UI builder calls, text/contentDescription/hint assignments and their setters; a literal buried
- * inside a `when` branch is not detected. Lint's own `HardcodedText` only sees XML layouts, and this app builds
+ * UI builder calls, text/contentDescription/hint assignments and their setters, including
+ * literals nested in `when` branches and blocks. Lint's own `HardcodedText` only sees XML layouts, and this app builds
  * its whole UI in code, so this covers the programmatic side.
  */
 class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
@@ -53,10 +56,13 @@ class HardcodedUiStringDetector : Detector(), SourceCodeScanner {
     /** True for a literal, a string template or a concatenation that contains literal text. */
     private fun isHardcodedText(expression: UExpression): Boolean =
         when (expression) {
-            is ULiteralExpression -> expression.value is String
+            is ULiteralExpression -> (expression.value as? String)?.isNotBlank() == true
             is UPolyadicExpression -> expression.operands.any { isHardcodedText(it) }
             is UIfExpression ->
                 listOfNotNull(expression.thenExpression, expression.elseExpression).any { isHardcodedText(it) }
+            is USwitchExpression -> expression.body.expressions.any { isHardcodedText(it) }
+            is USwitchClauseExpressionWithBody -> expression.body.expressions.any { isHardcodedText(it) }
+            is UBlockExpression -> expression.expressions.any { isHardcodedText(it) }
             else -> false
         }
 

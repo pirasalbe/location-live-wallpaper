@@ -596,11 +596,11 @@ class SettingsActivity : AppCompatActivity() {
             }
             menu.add(getString(R.string.delete)).setOnMenuItemClickListener {
                 if (Prefs.profiles(this@SettingsActivity).size <= 1) {
-                    Toast.makeText(this@SettingsActivity, getString(R.string.the_last_profile_cannot_be_deleted), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SettingsActivity, getString(R.string.profile_delete_last_toast), Toast.LENGTH_SHORT).show()
                 } else {
                     MaterialAlertDialogBuilder(this@SettingsActivity)
                         .setTitle(getString(R.string.delete_2, active.name))
-                        .setMessage(getString(R.string.its_settings_will_be_removed_other))
+                        .setMessage(getString(R.string.profile_delete_message))
                         .setNegativeButton(getString(R.string.cancel), null)
                         .setPositiveButton(getString(R.string.delete)) { _, _ ->
                             // The deleted profile is the active one: its in-memory settings must
@@ -827,7 +827,7 @@ class SettingsActivity : AppCompatActivity() {
                         MapTheme.DARK -> getString(R.string.preview_theme_dark)
                     }
                 val photo = if (Background.has(this)) getString(R.string.preview_photo) else ""
-                getString(R.string.preview_map, mapStyle.label) + mode + theme + photo +
+                getString(R.string.preview_map, getString(mapStyle.labelRes)) + mode + theme + photo +
                     if (keyNeeded) getString(R.string.preview_key_needed) else ""
             }
     }
@@ -942,7 +942,7 @@ class SettingsActivity : AppCompatActivity() {
                     if (imported) {
                         getString(R.string.background_photo_updated)
                     } else {
-                        getString(R.string.could_not_read_that_image_see_info)
+                        getString(R.string.photo_import_failed)
                     },
                     Toast.LENGTH_LONG,
                 ).show()
@@ -1038,7 +1038,7 @@ class SettingsActivity : AppCompatActivity() {
         if (missingKey && provider != null) {
             Toast.makeText(
                 this,
-                getString(R.string.add_a_api_key_from_keys, provider.label, effective.label),
+                getString(R.string.add_a_api_key_from_keys, getString(provider.labelRes), getString(effective.labelRes)),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -1052,7 +1052,7 @@ class SettingsActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
             } catch (_: Exception) {
-                Toast.makeText(this, getString(R.string.this_device_has_no_live_wallpaper), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.error_no_live_wallpaper_picker), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1072,7 +1072,7 @@ class SettingsActivity : AppCompatActivity() {
         } catch (
             _: Exception,
         ) {
-            Toast.makeText(this, getString(R.string.no_browser_available), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.error_no_browser), Toast.LENGTH_SHORT).show()
         }
     }
 

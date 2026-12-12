@@ -64,7 +64,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
     )
     content.addView(
         body(
-            getString(R.string.the_photo_is_drawn_first_then),
+            getString(R.string.photo_blend_description),
         )
             .apply { setPadding(0, dp(4), 0, 0) },
     )

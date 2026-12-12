@@ -67,7 +67,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
 
     manualStyleSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     manualStyleSection.addView(
-        dropdownField(this, getString(R.string.style), MapStyle.entries, { it.label }, style) {
+        dropdownField(this, getString(R.string.style), MapStyle.entries, { getString(it.labelRes) }, style) {
             style = it ?: style
             schedulePreview()
         },
@@ -79,7 +79,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     lightStyleSection.addView(title(getString(R.string.light_style)))
     lightStyleSection.addView(body(getString(R.string.used_in_android_light_mode)).apply { setPadding(0, 0, 0, dp(4)) })
     lightStyleSection.addView(
-        dropdownField(this, getString(R.string.light_style), MapStyle.entries, { it.label }, lightStyle) {
+        dropdownField(this, getString(R.string.light_style), MapStyle.entries, { getString(it.labelRes) }, lightStyle) {
             lightStyle = it ?: lightStyle
             schedulePreview()
         },
@@ -90,7 +90,7 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     darkStyleSection.addView(title(getString(R.string.dark_style)))
     darkStyleSection.addView(body(getString(R.string.used_in_android_dark_mode)).apply { setPadding(0, 0, 0, dp(4)) })
     darkStyleSection.addView(
-        dropdownField(this, getString(R.string.dark_style), MapStyle.entries, { it.label }, darkStyle) {
+        dropdownField(this, getString(R.string.dark_style), MapStyle.entries, { getString(it.labelRes) }, darkStyle) {
             darkStyle = it ?: darkStyle
             schedulePreview()
         },
@@ -243,13 +243,13 @@ internal fun SettingsActivity.buildConfigurationPage(): ScrollView {
     )
     content.addView(
         body(
-            getString(R.string.the_wallpaper_re_renders_when_it),
+            getString(R.string.configure_refresh_note),
         )
             .apply { setPadding(0, dp(4), 0, 0) },
     )
 
     content.addView(
-        body(getString(R.string.changes_are_saved_automatically_use_set))
+        body(getString(R.string.configure_autosave_note))
             .apply {
                 setPadding(0, dp(24), 0, 0)
                 alpha = 0.6f

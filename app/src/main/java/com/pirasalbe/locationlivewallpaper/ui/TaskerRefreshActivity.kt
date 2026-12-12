@@ -38,7 +38,7 @@ class TaskerRefreshActivity : AppCompatActivity() {
         )
         content.addView(
             TextView(this).apply {
-                text = getString(R.string.when_this_action_runs_the_wallpaper)
+                text = getString(R.string.tasker_refresh_description)
                 setTextAppearance(M.style.TextAppearance_Material3_BodyMedium)
                 alpha = 0.72f
                 setPadding(0, dp(8), 0, dp(24))

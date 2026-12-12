@@ -74,7 +74,7 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     content.addView(locationStatus.apply { setPadding(0, 0, 0, dp(4)) })
     grantLocation =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = getString(R.string.grant_location_access_incl_background)
+            text = getString(R.string.settings_grant_location)
             setOnClickListener {
                 foregroundPermissions.launch(
                     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
@@ -84,7 +84,7 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     content.addView(grantLocation, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     content.addView(
         switchRow(
-            getString(R.string.allow_refresh_when_wallpaper_isn_t),
+            getString(R.string.settings_allow_refresh_without_wallpaper),
             refreshWithoutWallpaper,
         ) {
             refreshWithoutWallpaper = it
@@ -93,7 +93,7 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
     )
     content.addView(
         body(
-            getString(R.string.required_for_lock_screen_only_setups),
+            getString(R.string.settings_override_explanation),
         ),
     )
     syncLocationSection()
@@ -129,7 +129,7 @@ internal fun SettingsActivity.buildMapSettingsPage(): ScrollView {
         weatherKeySection(
             getString(R.string.weather_api_key_google),
             getString(R.string.google_weather_api_key),
-            getString(R.string.create_a_google_maps_platform_key),
+            getString(R.string.key_google_create_button),
             "https://console.cloud.google.com/google/maps-apis/credentials",
             getString(R.string.google_weather_key_help),
             googleWeatherKey,
@@ -165,7 +165,7 @@ internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     content.addView(title(getString(R.string.tasker)))
     content.addView(
         body(
-            getString(R.string.tasker_can_switch_the_wallpaper_to),
+            getString(R.string.advanced_tasker_description),
         ),
     )
 
@@ -174,7 +174,7 @@ internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     content.addView(
         codeBlock(
             this,
-            getString(R.string.action_npackage_com_pirasalbe_locationlivewallpa, TaskerReceiver.ACTION_SET),
+            getString(R.string.advanced_intent_example, TaskerReceiver.ACTION_SET),
         ),
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) },
     )
@@ -188,7 +188,7 @@ internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     content.addView(debugSwitch)
     content.addView(
         body(
-            getString(R.string.records_detailed_diagnostics_for_photo_import),
+            getString(R.string.advanced_debug_description),
         ),
     )
     debugSwitch.setOnCheckedChangeListener { _, checked ->
@@ -203,7 +203,7 @@ internal fun SettingsActivity.buildAdvancedPage(): ScrollView {
     content.addView(exportLogs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     content.addView(
         body(
-            getString(R.string.the_file_contains_device_info_the),
+            getString(R.string.advanced_log_export_description),
         ),
     )
 
@@ -256,10 +256,10 @@ internal fun SettingsActivity.keyProviderSection(
     onChanged: (String) -> Unit,
 ): LinearLayout {
     val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    section.addView(title(provider.label))
+    section.addView(title(getString(provider.labelRes)))
     val box =
         TextInputLayout(this).apply {
-            hint = provider.hint
+            hint = getString(provider.hintRes)
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
         }
@@ -271,10 +271,10 @@ internal fun SettingsActivity.keyProviderSection(
         }
     box.addView(input)
     section.addView(box)
-    section.addView(body(provider.instructions).apply { setPadding(0, dp(8), 0, 0) })
+    section.addView(body(getString(provider.instructionsRes)).apply { setPadding(0, dp(8), 0, 0) })
     val button =
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
-            text = provider.button
+            text = getString(provider.buttonRes)
             setOnClickListener { openUrl(provider.keyUrl) }
         }
     section.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -287,23 +287,28 @@ internal fun SettingsActivity.syncKeysStatus() {
     if (keyWarningReady()) {
         keyWarning.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
         if (missing.isNotEmpty()) {
-            val list = missing.joinToString(" and ") { it.label }
+            val list = missing.joinToString(" and ") { getString(it.labelRes) }
             keyWarningText.text =
                 if (missing.size == 1) {
-                    "API key needed. This style needs a $list key. Tap to open Keys & backup."
+                    getString(R.string.api_key_needed, list)
                 } else {
-                    "API keys needed. The selected styles need $list keys. Tap to open Keys & backup."
+                    getString(R.string.api_keys_needed, list)
                 }
         }
     }
     if (!keysStatusReady()) return
     keysStatus.text =
         when {
-            earth -> "Earth mode does not need an API key."
-            missing.isNotEmpty() -> "The selected style needs a ${missing.joinToString(" and ") { it.label }} key."
+            earth -> getString(R.string.keys_earth_needs_none)
+            missing.isNotEmpty() ->
+                getString(
+                    R.string.keys_style_needs_key,
+                    missing.joinToString(" and ") { getString(it.labelRes) },
+                )
             else ->
-                effectiveStyle().keyProvider?.let { "The selected style uses the ${it.label} key." }
-                    ?: "The selected style does not need an API key."
+                effectiveStyle().keyProvider?.let {
+                    getString(R.string.keys_style_uses_key, getString(it.labelRes))
+                } ?: getString(R.string.keys_style_needs_none)
         }
     keysStatus.alpha = if (missing.isNotEmpty()) 1f else 0.72f
 }
@@ -340,7 +345,7 @@ internal fun SettingsActivity.syncLocationSection() {
         locationStatus.alpha = 0.72f
         grantLocation.visibility = View.GONE
     } else {
-        locationStatus.text = getString(R.string.the_wallpaper_needs_location_access_to)
+        locationStatus.text = getString(R.string.settings_location_explanation)
         locationStatus.alpha = 0.72f
         grantLocation.visibility = View.VISIBLE
     }
