@@ -20,6 +20,8 @@ internal fun SettingsActivity.pageScroll(content: LinearLayout) =
     ScrollView(this).apply {
         isFillViewport = true
         clipToPadding = false
+        // Reserve the scrollbar's width instead of painting it over the page content.
+        scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
         addView(content)
     }
 

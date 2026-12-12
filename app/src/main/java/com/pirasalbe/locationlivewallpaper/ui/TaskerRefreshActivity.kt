@@ -1,6 +1,7 @@
 package com.pirasalbe.locationlivewallpaper.ui
 
 import android.os.Bundle
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -76,7 +77,11 @@ class TaskerRefreshActivity : AppCompatActivity() {
         buttons.addView(save, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         content.addView(buttons)
 
-        val scroll = ScrollView(this).apply { addView(content) }
+        val scroll =
+            ScrollView(this).apply {
+                scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+                addView(content)
+            }
         setContentView(scroll)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
