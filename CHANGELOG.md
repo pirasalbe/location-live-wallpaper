@@ -19,6 +19,10 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
   missing key, lock-screen override) and for the network disk cache, using injectable fetch seams
   instead of mocked HTTP.
 
+### Fixed
+- Unit tests on CI: the Robolectric Android runtime is now resolved by Gradle instead of being
+  downloaded during the test run.
+
 ### Removed
 - The one-time migration of the old single MapTiler `apiKey` (the only device has been updated).
 

@@ -93,6 +93,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+// Robolectric normally downloads its Android runtime at test time; that failed on CI.
+// Let Gradle resolve the exact jar and run Robolectric offline against it.
+val robolectricRuntime: Configuration by configurations.creating
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
@@ -101,4 +105,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricRuntime.singleFile.parent)
 }

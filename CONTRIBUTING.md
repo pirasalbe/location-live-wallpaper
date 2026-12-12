@@ -24,6 +24,17 @@ CI runs `ktlintCheck`, `lintDebug` and `testDebugUnitTest`, so a pull request mu
 Unit tests run on the JVM with Robolectric, so no emulator is required. A connected phone is only
 for manual checks - never the sole proof that a change works.
 
+### Test levels
+
+- **Unit tests** (`*Test`, e.g. `SettingsFieldsTest`, `WeatherSourceTest`): one class or rule at a
+  time. Fast; use them for parsing, mappings, math and storage contracts.
+- **Behavior/integration tests** (`*BehaviorTest`, `*SmokeTest`): Robolectric builds a real
+  activity and checks its wiring end to end (`SettingsActivityBehaviorTest`). Slower but they
+  cover use cases that unit tests cannot.
+
+Keep both layers. Prefer a behavior test over a mock when the real component is cheap to build,
+and fake only at a boundary (see `Net.download` or `Weather.fetcher`).
+
 ## Code style
 
 - Kotlin, 4-space indentation, the official style (`kotlin.code.style=official`), enforced by
