@@ -198,7 +198,7 @@ object Overlay {
     }
 
     /** Places a box at one of the six anchors, then applies the manual offset and clamps it. */
-    private fun anchored(
+    internal fun anchored(
         width: Int,
         height: Int,
         boxW: Float,
