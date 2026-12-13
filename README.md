@@ -144,20 +144,15 @@ A manual **Send Intent** action is still available for advanced use:
 - Action: `com.pirasalbe.locationlivewallpaper.ACTION_SET`
 - Package: `com.pirasalbe.locationlivewallpaper`
 
-Optional extras (all can be strings or native types):
+Optional extras:
 
 | Extra | Values |
 |---|---|
-| `style` / `map_style` | `VOYAGER`, `LIGHT`, `DARK`, `DUSK`, `SAND`, `TOPO`, `SAT`, `MAPTILER_STREETS`, … or the label |
-| `style_selection` | `MANUAL`, `AUTO_SYSTEM` |
-| `light_style`, `dark_style` | any `MapStyle` |
-| `map_theme` | `AUTO`, `LIGHT`, `DARK` |
-| `earth` | `true` / `false` |
-| `zoom`, `tilt`, `spin` | numbers |
-| `refresh` | minutes (15–360) |
-| `bg_dim` | 0–80 |
+| `settings` | JSON object with profile settings, using the same field names as the configuration export (e.g. `{"style":"DARK","earth":true,"zoom":2.0}`) |
 | `photo` | `content://` or `file://` URI to import as the backdrop |
 | `clear_photo` | `true` / `false` |
+
+API keys are not accepted through the intent; they stay in the app.
 
 The plug-in and receiver apply changes immediately if the wallpaper is running; otherwise the new
 settings are used the next time it becomes visible.

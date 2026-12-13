@@ -12,6 +12,8 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
   `HardcodedText` and `SetTextI18n`.
 
 ### Changed
+- The manual automation intent takes one generic `settings` JSON extra (same field names as the
+  configuration export) instead of individual extras; API keys are still excluded.
 - Enum labels (map styles, overlay positions, providers, key descriptions) are string resources
   resolved at display time; Tasker intents match enum names only. Text-derived string resource
   names were renamed semantically.

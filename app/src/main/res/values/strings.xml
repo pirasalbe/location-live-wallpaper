@@ -84,7 +84,7 @@
     <string name="advanced_debug_description">Records detailed diagnostics for photo import, rendering and Tasker. Warnings, errors and crashes are always recorded,even with this off.</string>
     <string name="debug_logging">Debug logging</string>
     <string name="debug">Debug</string>
-    <string name="advanced_intent_example">Action: %1$s\nPackage: com.pirasalbe.locationlivewallpaper\nExtras: style, earth, map_theme, bg_dim,\nphoto, clear_photo, refresh, …</string>
+    <string name="advanced_intent_example">Action: %1$s\nPackage: com.pirasalbe.locationlivewallpaper\nExtras: settings (JSON), photo, clear_photo</string>
     <string name="advanced_automation_can_send">Advanced automation can send:</string>
     <string name="manual_intent">Manual intent</string>
     <string name="advanced_tasker_description">Tasker can switch the wallpaper to any saved profile with the Location Live Wallpaper plug-in action. In Tasker, addPlugin → Location Live Wallpaper, then pick a profile (and optionally force a location refresh). A second action,Refresh location, only updates the position. API keys stay in the app.</string>
