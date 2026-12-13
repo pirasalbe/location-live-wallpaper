@@ -1,0 +1,1 @@
+Integration tests can be filtered by category. The page scrollbar no longer overlaps the settings content.

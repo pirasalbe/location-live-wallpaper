@@ -5,20 +5,38 @@ All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the for
 
 ## Unreleased
 
+### Changed
+- The manual automation intent takes one generic `settings` JSON extra (same field names as the
+  configuration export) instead of individual extras; API keys are still excluded.
+
+## 1.0.25
+
+### Changed
+- Link to the Weblate translation project in the README and CONTRIBUTING.
+
+## 1.0.23
+
 ### Added
-- Integration tests are tagged (`@Category(IntegrationTest)`) and can be run separately with
-  `-PtestCategory=unit|integration`; the default task and CI still run every test.
+- Italian translation (contributed through Weblate).
+
+## 1.0.21
+
+### Added
 - Custom lint check (`HardcodedUiString`) for hard-coded UI text in Kotlin, alongside lint's
   `HardcodedText` and `SetTextI18n`.
 
 ### Changed
-- The manual automation intent takes one generic `settings` JSON extra (same field names as the
-  configuration export) instead of individual extras; API keys are still excluded.
+- All user-visible text moved to `res/values/strings.xml`, ready for translation; per-app
+  language selection is enabled. Lint now fails on hard-coded text.
 - Enum labels (map styles, overlay positions, providers, key descriptions) are string resources
   resolved at display time; Tasker intents match enum names only. Text-derived string resource
   names were renamed semantically.
-- All user-visible text moved to `res/values/strings.xml`, ready for translation; per-app
-  language selection is enabled. Lint now fails on hard-coded text.
+
+## 1.0.20
+
+### Added
+- Integration tests are tagged (`@Category(IntegrationTest)`) and can be run separately with
+  `-PtestCategory=unit|integration`; the default task and CI still run every test.
 
 ### Fixed
 - The page scrollbar no longer overlaps the settings content (it reserves its width).
