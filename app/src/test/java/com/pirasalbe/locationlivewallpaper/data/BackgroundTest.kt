@@ -41,4 +41,11 @@ class BackgroundTest {
         Background.clear(context)
         assertFalse(Background.has(context))
     }
+
+    @Test
+    fun `a file that is not an image is rejected`() {
+        val file = File(context.cacheDir, "note.txt").apply { writeText("hello") }
+        assertFalse(Background.import(context, Uri.fromFile(file)))
+        assertFalse(Background.has(context))
+    }
 }

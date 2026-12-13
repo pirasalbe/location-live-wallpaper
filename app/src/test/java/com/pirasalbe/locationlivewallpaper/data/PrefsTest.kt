@@ -125,4 +125,26 @@ class PrefsTest {
         assertFalse(Prefs.profiles(context).first { it.id == first.id }.photoOwned)
         assertTrue(Prefs.profiles(context).first { it.id == second.id }.photoOwned)
     }
+
+    @Test
+    fun `profile names stay unique`() {
+        val first = Prefs.profiles(context).first()
+        assertEquals("Default 2", Prefs.createProfile(context, first.name).name)
+    }
+
+    @Test
+    fun `a corrupt profile list is rebuilt`() {
+        Prefs.store(context).edit().putString("profiles", "not json").commit()
+        val profiles = Prefs.profiles(context)
+        assertEquals(1, profiles.size)
+        assertEquals(Prefs.DEFAULT_PROFILE_ID, profiles.first().id)
+    }
+
+    @Test
+    fun `deleting the active profile activates another one`() {
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.setActiveProfile(context, second.id)
+        assertTrue(Prefs.deleteProfile(context, second.id))
+        assertTrue(Prefs.activeProfileId(context) != second.id)
+    }
 }

@@ -2,6 +2,7 @@ package com.pirasalbe.locationlivewallpaper.data.weather
 
 import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
+import com.pirasalbe.locationlivewallpaper.data.weather.Weather.Condition
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -79,5 +80,61 @@ class WeatherSourceTest {
         assertSame(OpenMeteoSource, weatherSource(WeatherProvider.OPEN_METEO))
         assertSame(OpenWeatherMapSource, weatherSource(WeatherProvider.OPEN_WEATHER_MAP))
         assertSame(GoogleWeatherSource, weatherSource(WeatherProvider.GOOGLE))
+    }
+
+    @Test
+    fun `open-meteo maps every WMO family`() {
+        val cases =
+            mapOf(
+                0 to Condition.CLEAR, 1 to Condition.PARTLY, 3 to Condition.CLOUD, 45 to Condition.FOG,
+                51 to Condition.RAIN, 61 to Condition.RAIN, 71 to Condition.SNOW, 80 to Condition.RAIN,
+                85 to Condition.SNOW, 95 to Condition.THUNDER, 100 to Condition.CLOUD,
+            )
+        for ((code, expected) in cases) {
+            val reading =
+                OpenMeteoSource.parse(
+                    JSONObject("""{"current":{"temperature_2m":1,"weather_code":$code}}"""),
+                )
+            assertEquals("code $code", expected, reading.condition)
+        }
+    }
+
+    @Test
+    fun `openweathermap maps every condition family`() {
+        val cases =
+            mapOf(
+                200 to Condition.THUNDER, 300 to Condition.RAIN, 500 to Condition.RAIN,
+                600 to Condition.SNOW, 700 to Condition.FOG, 800 to Condition.CLEAR,
+                801 to Condition.PARTLY, 803 to Condition.CLOUD, 999 to Condition.CLOUD,
+            )
+        for ((id, expected) in cases) {
+            val reading =
+                OpenWeatherMapSource.parse(
+                    JSONObject("""{"main":{"temp":1},"weather":[{"id":$id}]}"""),
+                )
+            assertEquals("id $id", expected, reading.condition)
+        }
+    }
+
+    @Test
+    fun `google maps every condition family`() {
+        val cases =
+            mapOf(
+                "THUNDERSTORM" to Condition.THUNDER,
+                "SNOW" to Condition.SNOW,
+                "RAIN" to Condition.RAIN,
+                "FOG" to Condition.FOG,
+                "PARTLY_CLOUDY" to Condition.PARTLY,
+                "CLOUDY" to Condition.CLOUD,
+                "CLEAR" to Condition.CLEAR,
+                "SOMETHING_NEW" to Condition.CLOUD,
+            )
+        for ((type, expected) in cases) {
+            val reading =
+                GoogleWeatherSource.parse(
+                    JSONObject("""{"temperature":{"degrees":1},"weatherCondition":{"type":"$type"}}"""),
+                )
+            assertEquals(type, expected, reading.condition)
+        }
     }
 }

@@ -68,4 +68,17 @@ class TaskerReceiverTest {
         // No crash, and the default style is untouched.
         assertEquals(MapStyle.VOYAGER, Prefs.load(context).style)
     }
+
+    @Test
+    fun `an unreadable photo is logged and the settings still apply`() {
+        apply(intent().putExtra("settings", """{"zoom":2.0}""").putExtra("photo", "content://does/not/exist"))
+        assertEquals(2f, Prefs.load(context).zoom, 0.001f)
+    }
+
+    @Test
+    fun `clear photo accepts a boolean extra`() {
+        File(context.filesDir, "background.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        apply(intent().putExtra("clear_photo", true))
+        assertFalse(File(context.filesDir, "background.jpg").exists())
+    }
 }

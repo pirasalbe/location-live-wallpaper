@@ -104,4 +104,18 @@ class ConfigIOTest {
     fun `invalid json is rejected`() {
         assertFalse(ConfigIO.import(context, "{not json").ok)
     }
+
+    @Test
+    fun `an empty profile list is rejected`() {
+        val result = ConfigIO.import(context, JSONObject().put("profiles", org.json.JSONArray()).toString())
+        assertFalse(result.ok)
+    }
+
+    @Test
+    fun `an unknown active profile falls back to the first`() {
+        val exported = JSONObject(ConfigIO.export(context)).put("activeProfile", "does-not-exist").toString()
+        Prefs.store(context).edit().clear().commit()
+        assertTrue(ConfigIO.import(context, exported).ok)
+        assertEquals(Prefs.profiles(context).first().id, Prefs.activeProfileId(context))
+    }
 }
