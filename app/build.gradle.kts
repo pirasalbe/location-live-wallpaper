@@ -50,8 +50,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Literals on purpose: F-Droid's update check reads them with a regex.
-        versionCode = 10100001
-        versionName = "1.1.1"
+        versionCode = 10100002
+        versionName = "1.1.2"
     }
     signingConfigs {
         if (hasSigning) {

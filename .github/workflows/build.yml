@@ -9,6 +9,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      CHANGELOG_DIR: fastlane/metadata/android/en-US/changelogs
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,12 +22,25 @@ jobs:
 
       - name: Read version
         id: version
-        run: echo "name=$(./gradlew -q printVersionName --no-daemon)" >> "$GITHUB_OUTPUT"
-
-      # The version is bumped by hand; this makes sure a push never reuses a released one.
-      - name: Check the version was bumped
         run: |
-          current=$(./gradlew -q printVersionCode --no-daemon)
+          version=$(./gradlew -q printVersionName printVersionCode --no-daemon)
+          name=$(echo "$version" | sed -n 1p)
+          code=$(echo "$version" | sed -n 2p)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          notes="$CHANGELOG_DIR/$code.txt"
+          {
+            echo "notes<<NOTES_EOF"
+            if [ -f "$notes" ]; then cat "$notes"; else echo "Automated build of Location Live Wallpaper v$name."; fi
+            echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # The version is bumped by hand; a push to main must never reuse a released one.
+      # Pull requests are exempt: translation PRs do not bump the version.
+      - name: Check the version was bumped
+        if: github.ref == 'refs/heads/main'
+        run: |
+          current=${{ steps.version.outputs.code }}
           latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo v0.0.0)
           previous=$(python3 - "$latest" <<'EOF'
           import re, sys
@@ -39,6 +54,30 @@ jobs:
             echo "::error::Bump the version in app/build.gradle.kts (current $current is not newer than $latest)"
             exit 1
           fi
+
+      - name: Check the Fastlane changelog
+        run: |
+          notes="$CHANGELOG_DIR/${{ steps.version.outputs.code }}.txt"
+          if [ ! -f "$notes" ]; then
+            echo "::error::Missing $notes - it is the F-Droid and GitHub release changelog"
+            exit 1
+          fi
+          length=$(wc -m < "$notes")
+          if [ "$length" -gt 500 ]; then
+            echo "::error::$notes has $length characters, F-Droid accepts at most 500"
+            exit 1
+          fi
+          echo "changelog: $notes ($length characters)"
+
+      - name: Check CHANGELOG.md
+        run: |
+          version="${{ steps.version.outputs.name }}"
+          pattern="^## ${version//./\\.}$"
+          if ! grep -qE "$pattern" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version' section"
+            exit 1
+          fi
+          echo "CHANGELOG.md has a '$version' section"
 
       - name: Check formatting (ktlint)
         run: ./gradlew ktlintCheck --no-daemon
@@ -109,6 +148,7 @@ jobs:
           tag_name: v${{ steps.version.outputs.name }}
           name: v${{ steps.version.outputs.name }}
           body: |
-            Automated build of Location Live Wallpaper v${{ steps.version.outputs.name }}.
+            ${{ steps.version.outputs.notes }}
+
             Signature: ${{ steps.signing.outputs.enabled == 'true' && 'release key' || 'debug key (no signing secrets configured)' }}.
           files: app/build/outputs/apk/*/*.apk
