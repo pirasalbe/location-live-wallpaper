@@ -11,7 +11,7 @@ plugins {
 // newer than the latest release tag, so the version can never silently stay behind.
 val appMajor = 1
 val appMinor = 1
-val appPatch = 0
+val appPatch = 1
 
 val appVersionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
 val appVersionName = "$appMajor.$appMinor.$appPatch"
@@ -88,6 +88,10 @@ android {
     lint {
         // Enforced: every user-visible string lives in res/values/strings.xml.
         error += listOf("HardcodedUiString", "HardcodedText", "SetTextI18n")
+        // Weblate translations are partial by nature: report them, do not fail the build.
+        warning += "MissingTranslation"
+        // A translation for a string that no longer exists is a real mistake.
+        error += "ExtraTranslation"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
