@@ -5,6 +5,12 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 
 ## Unreleased
 
+## 1.1.2
+
+### Changed
+- GitHub release notes come from `fastlane/.../changelogs/<versionCode>.txt`; CI fails when the
+  changelog is missing or longer than 500 characters.
+
 ## 1.1.1
 
 ### Changed
