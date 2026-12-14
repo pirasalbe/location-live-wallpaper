@@ -7,22 +7,15 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
-// Bumped by hand for every release (see CONTRIBUTING). CI refuses a push whose version is not
-// newer than the latest release tag, so the version can never silently stay behind.
-val appMajor = 1
-val appMinor = 1
-val appPatch = 1
-
-val appVersionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
-val appVersionName = "$appMajor.$appMinor.$appPatch"
-
-/** Used by the release workflow to tag the release with the version in the source. */
+// The version is bumped by hand for every release (see CONTRIBUTING). It is written as a
+// literal in defaultConfig so F-Droid can extract it with a regex (it never runs Gradle), and CI
+// refuses a push whose version is not newer than the latest release tag.
 tasks.register("printVersionName") {
-    doLast { println(appVersionName) }
+    doLast { println(android.defaultConfig.versionName) }
 }
 
 tasks.register("printVersionCode") {
-    doLast { println(appVersionCode) }
+    doLast { println(android.defaultConfig.versionCode) }
 }
 
 // Local signing values live in gitignored keys/keystore.properties; CI uses environment variables.
@@ -56,8 +49,9 @@ android {
         applicationId = "com.pirasalbe.locationlivewallpaper"
         minSdk = 26
         targetSdk = 35
-        versionCode = appVersionCode
-        versionName = appVersionName
+        // Literals on purpose: F-Droid's update check reads them with a regex.
+        versionCode = 10100001
+        versionName = "1.1.1"
     }
     signingConfigs {
         if (hasSigning) {
