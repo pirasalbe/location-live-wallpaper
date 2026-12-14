@@ -5,6 +5,12 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 
 ## Unreleased
 
+## 1.1.1
+
+### Changed
+- Incomplete translations are lint warnings instead of build errors; a translation for a string
+  that no longer exists still fails the build.
+
 ## 1.1.0
 
 ### Added
