@@ -1,0 +1,1 @@
+All UI text is now translatable, with per-app language selection. Enum labels are localized and lint fails on hard-coded text.

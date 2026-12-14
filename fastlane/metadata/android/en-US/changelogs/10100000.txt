@@ -1,0 +1,1 @@
+Version 1.1.0. The manual automation intent now takes one settings JSON extra (profile settings only; API keys stay in the app) plus photo/clear_photo. Internal quality improvements: more tests, clearer code and a version check in CI.

@@ -7,29 +7,23 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
-// Hard-code the major/minor version; CI fills the patch from the workflow run number.
+// Bumped by hand for every release (see CONTRIBUTING). CI refuses a push whose version is not
+// newer than the latest release tag, so the version can never silently stay behind.
 val appMajor = 1
-val appMinor = 0
+val appMinor = 1
+val appPatch = 0
 
-/** Patch from the nearest git tag (v1.0.7), so local and F-Droid builds match the release. */
-fun gitTagPatch(): String? =
-    runCatching {
-        val process =
-            ProcessBuilder("git", "describe", "--tags", "--abbrev=0")
-                .directory(rootDir)
-                .redirectErrorStream(true)
-                .start()
-        val tag = process.inputStream.bufferedReader().readText().trim()
-        if (process.waitFor() == 0) Regex("""^v?\d+\.\d+\.(\d+)$""").find(tag)?.groupValues?.get(1) else null
-    }.getOrNull()
+val appVersionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
+val appVersionName = "$appMajor.$appMinor.$appPatch"
 
-val appPatch =
-    (
-        System.getenv("GITHUB_RUN_NUMBER")
-            ?: project.findProperty("buildNumber")?.toString()
-            ?: gitTagPatch()
-            ?: "0"
-    ).toIntOrNull() ?: 0
+/** Used by the release workflow to tag the release with the version in the source. */
+tasks.register("printVersionName") {
+    doLast { println(appVersionName) }
+}
+
+tasks.register("printVersionCode") {
+    doLast { println(appVersionCode) }
+}
 
 // Local signing values live in gitignored keys/keystore.properties; CI uses environment variables.
 val signingProps =
@@ -62,8 +56,8 @@ android {
         applicationId = "com.pirasalbe.locationlivewallpaper"
         minSdk = 26
         targetSdk = 35
-        versionCode = appMajor * 10_000_000 + appMinor * 100_000 + appPatch
-        versionName = "$appMajor.$appMinor.$appPatch"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
     signingConfigs {
         if (hasSigning) {
