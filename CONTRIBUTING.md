@@ -75,7 +75,7 @@ and fake only at a boundary (see `Net.download` or `Weather.fetcher`).
 ## Commits and releases
 
 - One logical change per commit, imperative subject (`Fix profile mixing`, not `fixed stuff`).
-- Version tags are `v1.0.<n>`; the version code is derived from the tag or `-PbuildNumber`.
+- Bump the version in `app/build.gradle.kts` for every push to `main`: CI rejects a version that is not newer than the latest release tag, and the release workflow creates the `v<versionName>` tag.
 - F-Droid builds pass `-PbuildNumber=<n>`; keep `fdroid/` metadata in sync.
 - Never commit keystores, `keys/`, API keys or the exported configuration.
 

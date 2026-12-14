@@ -184,20 +184,15 @@ usage terms before redistributing the app.
 
 ## Versioning
 
-`1.0.x`:
+The version is set by hand in `app/build.gradle.kts` (`appMajor`, `appMinor`, `appPatch`):
 
-- `versionName = "1.0.$patch"`
-- `versionCode = 1 * 10_000_000 + 0 * 100_000 + patch`
+- `versionName = "1.1.0"`
+- `versionCode = 1 * 10_000_000 + 1 * 100_000 + 0`
 
-The patch is resolved in this order:
-
-1. `GITHUB_RUN_NUMBER` (CI releases; each run gets a new version)
-2. `-PbuildNumber=<n>` (explicit override, used by F-Droid)
-3. The nearest git tag `v1.0.<n>` (local builds)
-4. `0`
-
-For F-Droid, set `versionName`/`versionCode` in the fdroiddata metadata and pass the matching patch
-with `gradleprops: [buildNumber=<n>]`, so the build never depends on git tags or CI run numbers.
+Bump it for every release. CI fails a push whose `versionCode` is not newer than the latest `v*`
+tag, and the release workflow tags the build with the `versionName` (`v1.1.0`), so a released
+version can never be reused. For F-Droid, set the same `versionName`/`versionCode` in the
+fdroiddata metadata - the build no longer needs `gradleprops`.
 
 ## Signing and CI
 

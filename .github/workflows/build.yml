@@ -11,9 +11,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Tags are needed to compare the version with the latest release.
+          fetch-depth: 0
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v6
+
+      - name: Read version
+        id: version
+        run: echo "name=$(./gradlew -q printVersionName --no-daemon)" >> "$GITHUB_OUTPUT"
+
+      # The version is bumped by hand; this makes sure a push never reuses a released one.
+      - name: Check the version was bumped
+        run: |
+          current=$(./gradlew -q printVersionCode --no-daemon)
+          latest=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo v0.0.0)
+          previous=$(python3 - "$latest" <<'EOF'
+          import re, sys
+          m = re.match(r'v?(\d+)\.(\d+)\.(\d+)', sys.argv[1])
+          major, minor, patch = (int(g) for g in m.groups()) if m else (0, 0, 0)
+          print(major * 10_000_000 + minor * 100_000 + patch)
+          EOF
+          )
+          echo "current versionCode: $current, latest release: $latest ($previous)"
+          if [ "$current" -le "$previous" ]; then
+            echo "::error::Bump the version in app/build.gradle.kts (current $current is not newer than $latest)"
+            exit 1
+          fi
 
       - name: Check formatting (ktlint)
         run: ./gradlew ktlintCheck --no-daemon
@@ -81,9 +106,9 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: v1.0.${{ github.run_number }}
+          tag_name: v${{ steps.version.outputs.name }}
+          name: v${{ steps.version.outputs.name }}
           body: |
-            Automated build of Location Live Wallpaper v1.0.${{ github.run_number }}.
+            Automated build of Location Live Wallpaper v${{ steps.version.outputs.name }}.
             Signature: ${{ steps.signing.outputs.enabled == 'true' && 'release key' || 'debug key (no signing secrets configured)' }}.
           files: app/build/outputs/apk/*/*.apk

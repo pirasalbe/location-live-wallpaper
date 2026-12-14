@@ -1,14 +1,18 @@
 # Changelog
 
-All notable changes to Location Live Wallpaper. Versions follow `1.0.x`; the format is based on
+All notable changes to Location Live Wallpaper. Versions follow `1.x`; the format is based on
 [Keep a Changelog](https://keepachangelog.com/).
 
 ## Unreleased
+
+## 1.1.0
 
 ### Added
 - More unit tests across the data layer and widgets (internal).
 
 ### Changed
+- Manual versioning: the version is bumped in `app/build.gradle.kts`, CI fails when it is not
+  newer than the latest release tag, and releases are tagged with the version name.
 - The manual automation intent takes one generic `settings` JSON extra (same field names as the
   configuration export) instead of individual extras; API keys are still excluded.
 
