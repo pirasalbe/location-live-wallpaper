@@ -1068,6 +1068,7 @@ class SettingsActivity : AppCompatActivity() {
                     // The preview shows the selected profile: pick the new photo up.
                     if (targetId == selectedProfileId) {
                         loadProfilePhoto()
+                        syncBackground()
                         schedulePreview()
                     }
                     Toast.makeText(

@@ -39,11 +39,12 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
                 if (target == Prefs.activeProfileId(this@buildPhotoPage)) {
                     // Only the active profile owns the stored backdrop.
                     Background.clear(this@buildPhotoPage)
-                    previewBackdrop = null
-                    previewOwnsStoredPhoto = false
                     WallpaperBus.colorsChanged?.invoke()
                     refreshWallpaper()
                 }
+                // The preview shows the selected profile: drop its photo now.
+                previewBackdrop = null
+                previewOwnsStoredPhoto = false
                 syncBackground()
                 schedulePreview()
             }
@@ -77,7 +78,9 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
 }
 
 internal fun SettingsActivity.syncBackground() {
-    val has = Background.has(this)
+    val selected = selectedProfile()
+    // The stored backdrop belongs to the active profile; a draft only has its pointer.
+    val has = selected.photoUri != null || (selected.id == Prefs.activeProfileId(this) && Background.has(this))
     photoInfo.text = if (has) getString(R.string.photo_used) else getString(R.string.photo_none)
     photoInfo.alpha = 0.72f
     removePhoto.isEnabled = has

@@ -15,6 +15,7 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.MapStyle
 import com.pirasalbe.locationlivewallpaper.data.Net
 import com.pirasalbe.locationlivewallpaper.data.Prefs
@@ -24,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -62,7 +64,7 @@ class SettingsActivityBehaviorTest {
     @After
     fun tearDown() {
         Net.download = realDownload
-        if (!activity.isDestroyed) controller.pause().stop().destroy()
+        if (::activity.isInitialized && !activity.isDestroyed) controller.pause().stop().destroy()
     }
 
     private fun descendants(group: ViewGroup): Sequence<View> =
@@ -111,6 +113,13 @@ class SettingsActivityBehaviorTest {
         (ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog).listView
             .performItemClick(null, index, index.toLong())
         idle()
+        activity = controller.get()
+    }
+
+    /** Waits for the activation thread to post its recreate() and runs it. */
+    private fun settleActivation() {
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
         activity = controller.get()
     }
 
@@ -223,11 +232,8 @@ class SettingsActivityBehaviorTest {
         assertEquals("selecting must not switch", original, Prefs.activeProfileId(activity))
 
         find<MaterialButton> { it.isEnabled && it.text.toString().startsWith("Apply") }.performClick()
-        val deadline = System.currentTimeMillis() + 5_000
-        while (Prefs.activeProfileId(activity) != second.id && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-            shadowOf(Looper.getMainLooper()).idle()
-        }
+        awaitCondition { Prefs.activeProfileId(activity) == second.id }
+        settleActivation()
         assertEquals(second.id, Prefs.activeProfileId(activity))
     }
 
@@ -333,6 +339,149 @@ class SettingsActivityBehaviorTest {
         )
         assertNull("the active profile must stay untouched", Prefs.profiles(activity).first { it.id == activeId }.photoUri)
         assertNotNull("the preview must show the draft photo", activity.previewBackdrop)
+    }
+
+    @Test
+    fun `adding and removing a photo edits only the selected profile`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val photo =
+            File(activity.cacheDir, "shared-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
+        val photoUri = android.net.Uri.fromFile(photo).toString()
+
+        // The active profile: add...
+        tab("Photo").select()
+        idle()
+        find<MaterialButton> { it.text == "Choose photo" }.performClick()
+        idle()
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.id == activeId }.photoUri != null }
+        val activeWithPhoto = Prefs.profiles(activity).first { it.id == activeId }
+        assertEquals(photoUri, activeWithPhoto.photoUri)
+        assertTrue("the active profile owns the stored backdrop", activeWithPhoto.photoOwned)
+        assertNotNull(activity.previewBackdrop)
+
+        // ...and remove.
+        find<MaterialButton> { it.text == "Remove photo" }.performClick()
+        idle()
+        assertNull(Prefs.profiles(activity).first { it.id == activeId }.photoUri)
+        assertFalse(Prefs.profiles(activity).first { it.id == activeId }.photoOwned)
+        assertNull("the preview must drop the removed photo", activity.previewBackdrop)
+        assertFalse("the stored backdrop is cleared", Background.has(activity))
+
+        // A draft: add...
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        tab("Photo").select()
+        idle()
+        find<MaterialButton> { it.text == "Choose photo" }.performClick()
+        idle()
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.id == second.id }.photoUri != null }
+        assertEquals(photoUri, Prefs.profiles(activity).first { it.id == second.id }.photoUri)
+        assertFalse("a draft never owns the stored backdrop", Prefs.profiles(activity).first { it.id == second.id }.photoOwned)
+        assertNull("the active profile must stay untouched", Prefs.profiles(activity).first { it.id == activeId }.photoUri)
+        assertNotNull(activity.previewBackdrop)
+
+        // ...and remove.
+        find<MaterialButton> { it.text == "Remove photo" }.performClick()
+        idle()
+        assertNull(Prefs.profiles(activity).first { it.id == second.id }.photoUri)
+        assertNull("the active profile must stay untouched", Prefs.profiles(activity).first { it.id == activeId }.photoUri)
+        assertNull("the preview must drop the removed photo", activity.previewBackdrop)
+    }
+
+    @Test
+    fun `applying a draft keeps its photo`() {
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        val photo =
+            File(activity.cacheDir, "apply-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
+        tab("Photo").select()
+        idle()
+        find<MaterialButton> { it.text == "Choose photo" }.performClick()
+        idle()
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.id == second.id }.photoUri != null }
+
+        find<MaterialButton> { it.text == "Apply" }.performClick()
+        awaitCondition { Prefs.profiles(activity).first { it.id == second.id }.photoOwned }
+        settleActivation()
+
+        val applied = Prefs.profiles(activity).first { it.id == second.id }
+        assertEquals(android.net.Uri.fromFile(photo).toString(), applied.photoUri)
+        assertTrue("activation imports the photo and takes ownership", applied.photoOwned)
+    }
+
+    @Test
+    fun `a draft keeps its photo when another draft is selected`() {
+        val first = Prefs.createProfile(activity, "First draft")
+        val second = Prefs.createProfile(activity, "Second draft")
+        Prefs.setProfilePhoto(activity, first.id, "content://photos/first.png")
+        selectDraftThroughPicker(1)
+        assertEquals(first.id, activity.selectedProfileId)
+        selectDraftThroughPicker(2)
+        assertEquals(second.id, activity.selectedProfileId)
+
+        assertEquals("content://photos/first.png", Prefs.profiles(activity).first { it.id == first.id }.photoUri)
+        assertNull(Prefs.profiles(activity).first { it.id == second.id }.photoUri)
+    }
+
+    @Test
+    fun `the photo page follows the selected profile, not the active one`() {
+        val activeId = Prefs.activeProfileId(activity)
+        // The active profile owns a stored backdrop and a photo pointer.
+        File(activity.filesDir, "background.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        Prefs.setProfilePhoto(activity, activeId, "content://photos/active.png", owned = true)
+        Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        tab("Photo").select()
+        idle()
+
+        // The draft has no photo: the active profile's backdrop must not leak into it.
+        assertFalse(find<MaterialButton> { it.text == "Remove photo" }.isEnabled)
+
+        // Picking one for the draft enables removal without touching the active profile.
+        val photo =
+            File(activity.cacheDir, "draft-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
+        find<MaterialButton> { it.text == "Choose photo" }.performClick()
+        idle()
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.name == "Second" }.photoUri != null }
+
+        assertTrue("the draft has a photo now", find<MaterialButton> { it.text == "Remove photo" }.isEnabled)
+        assertNotNull("the preview must show the draft photo", activity.previewBackdrop)
+        assertEquals("content://photos/active.png", Prefs.profiles(activity).first { it.id == activeId }.photoUri)
+
+        find<MaterialButton> { it.text == "Remove photo" }.performClick()
+        idle()
+        assertNull("the preview must drop the removed photo", activity.previewBackdrop)
+        assertNull(Prefs.profiles(activity).first { it.name == "Second" }.photoUri)
+        assertEquals(
+            "the active photo must survive",
+            "content://photos/active.png",
+            Prefs.profiles(activity).first { it.id == activeId }.photoUri,
+        )
     }
 
     @Test
@@ -453,7 +602,7 @@ class SettingsActivityBehaviorTest {
 
         find<MaterialButton> { it.text == "Apply" }.performClick()
         awaitCondition { Prefs.activeProfileId(activity) == second.id }
-        activity = controller.get()
+        settleActivation()
 
         assertEquals(second.id, Prefs.activeProfileId(activity))
         assertTrue("the draft values must be applied", Prefs.loadFor(activity, second.id).earth)
@@ -466,6 +615,7 @@ class SettingsActivityBehaviorTest {
 
         find<MaterialButton> { it.text == "Apply" }.performClick()
         awaitCondition { Prefs.activeProfileId(activity) == created.id }
+        settleActivation()
 
         assertEquals(created.id, Prefs.activeProfileId(activity))
         assertFalse("a new profile starts from defaults", Prefs.loadFor(activity, created.id).earth)
@@ -513,7 +663,7 @@ class SettingsActivityBehaviorTest {
 
         find<MaterialButton> { it.text == "Apply" }.performClick()
         awaitCondition { Prefs.activeProfileId(activity) == draft.id }
-        activity = controller.get()
+        settleActivation()
 
         assertEquals(draft.id, Prefs.activeProfileId(activity))
         assertEquals("Renamed", Prefs.activeProfile(activity).name)
@@ -553,9 +703,31 @@ class SettingsActivityBehaviorTest {
 
         activity.deleteProfile(activeId)
         awaitCondition { Prefs.activeProfileId(activity) != activeId }
-        activity = controller.get()
+        settleActivation()
 
         assertEquals(second.id, Prefs.activeProfileId(activity))
+    }
+
+    @Test
+    fun `the header labels share a row without overlapping`() {
+        createProfileThroughUi("A very long profile name that should truncate")
+
+        val mapLabel = find<TextView> { it.text.startsWith("Map ·") || it.text.startsWith("Earth ·") }
+        val status = find<TextView> { it.text.startsWith("Selected:") }
+
+        // The visual truncation is checked on a device; here we lock the layout contract.
+        assertSame("both labels live in the same row", mapLabel.parent, status.parent)
+        assertTrue("the status must start at or after the map label ends (no overlap)", status.left >= mapLabel.right)
+        assertEquals("the labels must be vertically aligned", mapLabel.top, status.top)
+        assertEquals("the status is right-aligned", (status.parent as View).width, status.right)
+        assertEquals("the status stays on one line", 1, status.maxLines)
+        assertEquals("the status truncates", android.text.TextUtils.TruncateAt.END, status.ellipsize)
+        assertEquals(
+            "the status is capped",
+            (180 * activity.resources.displayMetrics.density).toInt(),
+            status.maxWidth,
+        )
+        assertTrue("the map label keeps the remaining width", mapLabel.width > 0)
     }
 
     @Test
