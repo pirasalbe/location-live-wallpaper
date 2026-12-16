@@ -1,0 +1,1 @@
+Switch profiles explicitly: pick one in the header, then Apply. Dependency updates and internal improvements.

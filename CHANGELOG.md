@@ -5,6 +5,17 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 
 ## Unreleased
 
+## 1.1.3
+
+### Added
+- Tests that selecting a profile never activates it, that Apply does, and that the Tasker
+  screen's selection never changes the active profile.
+
+### Changed
+- Profile switching is explicit: pick a profile in the header, then press Apply (Material split
+  button).
+- Material Components 1.14.0 and Android Gradle Plugin 8.7.3.
+
 ## 1.1.2
 
 ### Changed

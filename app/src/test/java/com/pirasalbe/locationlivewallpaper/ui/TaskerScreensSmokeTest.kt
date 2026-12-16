@@ -1,9 +1,14 @@
 package com.pirasalbe.locationlivewallpaper.ui
 
+import android.content.Context
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.pirasalbe.locationlivewallpaper.data.Net
+import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.tasker.TaskerPlugin
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +24,7 @@ import org.robolectric.Shadows.shadowOf
 /** The Tasker configuration screens must build and return their result bundle. */
 @RunWith(RobolectricTestRunner::class)
 class TaskerScreensSmokeTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
     private val realDownload = Net.download
 
     @Before
@@ -72,6 +78,25 @@ class TaskerScreensSmokeTest {
 
         assertTrue(activity.isFinishing)
         assertEquals(android.app.Activity.RESULT_OK, shadowOf(activity).resultCode)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun `choosing a profile in the Tasker screen does not activate it`() {
+        val active = Prefs.activeProfileId(context)
+        Prefs.createProfile(context, "Second")
+        val controller = Robolectric.buildActivity(TaskerEditActivity::class.java).setup()
+        val activity = controller.get()
+        val field =
+            activity.findViewById<ViewGroup>(android.R.id.content)
+                .descendants()
+                .filterIsInstance<MaterialAutoCompleteTextView>()
+                .first { it.text.toString() == "Default" }
+
+        field.onItemClickListener!!.onItemClick(null, field, 1, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(active, Prefs.activeProfileId(context))
         controller.pause().stop().destroy()
     }
 }

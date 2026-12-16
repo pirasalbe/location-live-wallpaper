@@ -35,6 +35,7 @@ import androidx.core.view.doOnLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.button.MaterialSplitButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.MaterialColors
@@ -75,7 +76,6 @@ import com.pirasalbe.locationlivewallpaper.ui.settings.syncLocationSection
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncSections
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncStyleMode
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
-import com.pirasalbe.locationlivewallpaper.ui.widgets.dropdownField
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -171,6 +171,11 @@ class SettingsActivity : AppCompatActivity() {
     internal var previewBackdrop: Bitmap? = null
     internal var previewOwnsStoredPhoto = false
     private lateinit var profileHeaderView: LinearLayout
+
+    /** Profile picked in the header but not applied yet. */
+    private var pendingProfileId: String? = null
+    private var applyProfileButton: MaterialButton? = null
+    private var profileStatus: TextView? = null
 
     internal lateinit var modeGroup: MaterialButtonToggleGroup
     internal lateinit var bMap: MaterialButton
@@ -534,17 +539,27 @@ class SettingsActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-        val profiles = Prefs.profiles(this)
         val active = Prefs.activeProfile(this)
-        row.addView(
-            dropdownField(this, getString(R.string.profile), profiles, { it.name }, active) { picked ->
-                if (picked != null && picked.id != Prefs.activeProfileId(this)) {
+
+        // A profile is only activated on purpose: pick one, then Apply (Material split button).
+        val split = MaterialSplitButton(this)
+        applyProfileButton =
+            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+                setOnClickListener {
+                    val id = pendingProfileId ?: return@setOnClickListener
                     persistSettings()
-                    activateAndReload(picked.id)
+                    activateAndReload(id)
                 }
+            }
+        split.addView(applyProfileButton)
+        split.addView(
+            MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+                setIconResource(R.drawable.ic_arrow_drop_down)
+                contentDescription = getString(R.string.select_profile)
+                setOnClickListener { showProfilePicker() }
             },
-            LinearLayout.LayoutParams(0, -2, 1f),
         )
+        row.addView(split, LinearLayout.LayoutParams(0, -2, 1f))
 
         fun iconButton(
             icon: Int,
@@ -575,7 +590,50 @@ class SettingsActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(dp(48), dp(48)),
         )
         wrap.addView(row)
+        profileStatus =
+            TextView(this).apply {
+                setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
+                setPadding(dp(4), dp(4), 0, 0)
+                alpha = 0.72f
+            }
+        wrap.addView(profileStatus)
+        updateProfileSelection()
         return wrap
+    }
+
+    /** Reflects the active profile and any picked-but-not-applied one in the header. */
+    private fun updateProfileSelection() {
+        val profiles = Prefs.profiles(this)
+        val activeId = Prefs.activeProfileId(this)
+        if (pendingProfileId == activeId || profiles.none { it.id == pendingProfileId }) {
+            pendingProfileId = null
+        }
+        val pending = profiles.firstOrNull { it.id == pendingProfileId }
+        applyProfileButton?.apply {
+            text = pending?.let { getString(R.string.apply_profile_named, it.name) } ?: getString(R.string.apply)
+            isEnabled = pending != null
+        }
+        val activeName = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
+        profileStatus?.text =
+            pending?.let { getString(R.string.selected_profile_not_applied, it.name) }
+                ?: getString(R.string.active_profile, activeName)
+        profileStatus?.visibility = if (profiles.size > 1) View.VISIBLE else View.GONE
+    }
+
+    /** Picks a profile for the header; it is not activated until Apply is pressed. */
+    private fun showProfilePicker() {
+        val profiles = Prefs.profiles(this)
+        val activeId = Prefs.activeProfileId(this)
+        val checked = profiles.indexOfFirst { it.id == (pendingProfileId ?: activeId) }.coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.profile))
+            .setSingleChoiceItems(profiles.map { it.name }.toTypedArray(), checked) { dialog, which ->
+                pendingProfileId = profiles[which].id.takeIf { it != Prefs.activeProfileId(this@SettingsActivity) }
+                updateProfileSelection()
+                dialog.dismiss()
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
     }
 
     private fun showProfileMenu(

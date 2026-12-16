@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 
 /**
@@ -163,5 +164,26 @@ class SettingsActivityBehaviorTest {
         idle()
         assertEquals("test-carto-key", Prefs.load(activity).cartoKey)
         assertEquals("test-carto-key", Prefs.store(activity).getString("cartoKey", null))
+    }
+
+    @Test
+    fun `selecting a profile does not activate it but applying does`() {
+        val original = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+
+        find<MaterialButton> { it.contentDescription == "Select profile" }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        dialog.listView.performItemClick(null, 1, 1)
+        idle()
+        assertEquals("selecting must not switch", original, Prefs.activeProfileId(activity))
+
+        find<MaterialButton> { it.isEnabled && it.text.toString().startsWith("Apply") }.performClick()
+        val deadline = System.currentTimeMillis() + 5_000
+        while (Prefs.activeProfileId(activity) != second.id && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(second.id, Prefs.activeProfileId(activity))
     }
 }
