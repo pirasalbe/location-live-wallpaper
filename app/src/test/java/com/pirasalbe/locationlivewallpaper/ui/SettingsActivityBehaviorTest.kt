@@ -401,14 +401,15 @@ class SettingsActivityBehaviorTest {
     fun `a photo picked for the active profile is not imported after switching`() {
         val firstId = Prefs.activeProfileId(activity)
         val second = Prefs.createProfile(activity, "Second")
-        val photo = File(activity.cacheDir, "race-photo.png").apply {
-            writeBytes(
-                android.util.Base64.decode(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-                    android.util.Base64.DEFAULT,
-                ),
-            )
-        }
+        val photo =
+            File(activity.cacheDir, "race-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
 
         // The picker was opened while First was active...
         activity.photoTargetProfileId = firstId

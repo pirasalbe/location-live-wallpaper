@@ -86,14 +86,15 @@ class TaskerScreensSmokeTest {
     fun `the Tasker preview shows the chosen profile photo without activating it`() {
         val active = Prefs.activeProfileId(context)
         val second = Prefs.createProfile(context, "Second")
-        val photo = File(context.cacheDir, "tasker-photo.png").apply {
-            writeBytes(
-                android.util.Base64.decode(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-                    android.util.Base64.DEFAULT,
-                ),
-            )
-        }
+        val photo =
+            File(context.cacheDir, "tasker-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
         Prefs.setProfilePhoto(context, second.id, android.net.Uri.fromFile(photo).toString())
         val controller = Robolectric.buildActivity(TaskerEditActivity::class.java).setup()
         val activity = controller.get()
