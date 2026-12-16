@@ -1,5 +1,6 @@
 package com.pirasalbe.locationlivewallpaper.ui
 
+import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -61,7 +62,7 @@ class SettingsActivityBehaviorTest {
     @After
     fun tearDown() {
         Net.download = realDownload
-        controller.pause().stop().destroy()
+        if (!activity.isDestroyed) controller.pause().stop().destroy()
     }
 
     private fun descendants(group: ViewGroup): Sequence<View> =
@@ -383,6 +384,178 @@ class SettingsActivityBehaviorTest {
         assertEquals(activeId, Prefs.activeProfileId(activity))
         assertTrue("the original draft must survive", Prefs.loadFor(activity, first.id).earth)
         assertEquals(2, Prefs.profiles(activity).size)
+    }
+
+    @Test
+    fun `the picker marks the selected profile`() {
+        Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+
+        find<MaterialButton> { it.contentDescription == "Select profile" }.performClick()
+        idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        assertEquals("the draft must be checked", 1, dialog.listView.checkedItemPosition)
+    }
+
+    @Test
+    fun `leaving the screen does not activate the draft`() {
+        val activeId = Prefs.activeProfileId(activity)
+        Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+
+        // onStop persists the screen's edits into the draft; it must never activate it.
+        controller.pause().stop()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        controller.destroy()
+    }
+
+    @Test
+    fun `picking the active profile clears the draft`() {
+        val activeId = Prefs.activeProfileId(activity)
+        Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+
+        selectDraftThroughPicker(0)
+
+        assertEquals(activeId, activity.selectedProfileId)
+        assertFalse("Apply needs a draft", find<MaterialButton> { it.text == "Apply" }.isEnabled)
+    }
+
+    @Test
+    fun `a draft survives a rotation`() {
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        val before = activity
+
+        val rotated =
+            Configuration(activity.resources.configuration).apply {
+                orientation = Configuration.ORIENTATION_LANDSCAPE
+            }
+        controller.configurationChange(rotated)
+        activity = controller.get()
+
+        // The manifest does not handle orientation, so the activity is recreated from the
+        // saved instance state and must reload the draft.
+        org.junit.Assert.assertNotSame("rotation must recreate the screen", before, activity)
+        assertEquals(second.id, activity.selectedProfileId)
+        org.junit.Assert.assertNotEquals("a rotation must not activate it", second.id, Prefs.activeProfileId(activity))
+    }
+
+    @Test
+    fun `applying a draft activates it with the edited values`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+
+        find<MaterialButton> { it.text == "Apply" }.performClick()
+        awaitCondition { Prefs.activeProfileId(activity) == second.id }
+        activity = controller.get()
+
+        assertEquals(second.id, Prefs.activeProfileId(activity))
+        assertTrue("the draft values must be applied", Prefs.loadFor(activity, second.id).earth)
+        assertFalse(Prefs.loadFor(activity, activeId).earth)
+    }
+
+    @Test
+    fun `applying a newly created profile activates its defaults`() {
+        val created = createProfileThroughUi("Fourth")
+
+        find<MaterialButton> { it.text == "Apply" }.performClick()
+        awaitCondition { Prefs.activeProfileId(activity) == created.id }
+
+        assertEquals(created.id, Prefs.activeProfileId(activity))
+        assertFalse("a new profile starts from defaults", Prefs.loadFor(activity, created.id).earth)
+    }
+
+    @Test
+    fun `renaming targets the selected draft`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val activeName = Prefs.activeProfile(activity).name
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+
+        activity.renameSelectedProfile("Renamed")
+        activity = controller.get()
+
+        assertEquals("Renamed", Prefs.profiles(activity).first { it.id == second.id }.name)
+        assertEquals(activeName, Prefs.profiles(activity).first { it.id == activeId }.name)
+    }
+
+    @Test
+    fun `renaming a draft keeps its edits and the active profile`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val draft = createProfileThroughUi("Draft")
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+
+        activity.renameSelectedProfile("Renamed")
+        activity = controller.get()
+        // A second edit after the rename must still land in the same profile.
+        find<MaterialButton> { it.text == "Map" }.performClick()
+        idle()
+
+        assertEquals("Renamed", Prefs.profiles(activity).first { it.id == draft.id }.name)
+        assertFalse(Prefs.loadFor(activity, draft.id).earth)
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+    }
+
+    @Test
+    fun `renaming a draft then applying activates the renamed profile`() {
+        val draft = createProfileThroughUi("Draft")
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        activity.renameSelectedProfile("Renamed")
+        activity = controller.get()
+
+        find<MaterialButton> { it.text == "Apply" }.performClick()
+        awaitCondition { Prefs.activeProfileId(activity) == draft.id }
+        activity = controller.get()
+
+        assertEquals(draft.id, Prefs.activeProfileId(activity))
+        assertEquals("Renamed", Prefs.activeProfile(activity).name)
+        assertTrue("the edit before the rename must survive", Prefs.loadFor(activity, draft.id).earth)
+    }
+
+    @Test
+    fun `renaming a draft then deleting keeps the active profile`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val draft = createProfileThroughUi("Draft")
+        activity.renameSelectedProfile("Renamed")
+        activity = controller.get()
+
+        activity.deleteProfile(draft.id)
+        idle()
+        activity = controller.get()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertTrue(Prefs.profiles(activity).none { it.id == draft.id })
+    }
+
+    @Test
+    fun `renaming the active profile keeps it active`() {
+        val activeId = Prefs.activeProfileId(activity)
+
+        activity.renameSelectedProfile("Default renamed")
+        activity = controller.get()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertEquals("Default renamed", Prefs.profiles(activity).first { it.id == activeId }.name)
+    }
+
+    @Test
+    fun `deleting the active profile activates the first remaining`() {
+        val second = Prefs.createProfile(activity, "Second")
+        val activeId = Prefs.activeProfileId(activity)
+
+        activity.deleteProfile(activeId)
+        awaitCondition { Prefs.activeProfileId(activity) != activeId }
+        activity = controller.get()
+
+        assertEquals(second.id, Prefs.activeProfileId(activity))
     }
 
     @Test

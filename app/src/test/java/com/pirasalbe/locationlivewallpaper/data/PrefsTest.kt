@@ -192,4 +192,23 @@ class PrefsTest {
         assertTrue(Prefs.deleteProfile(context, second.id))
         assertTrue(Prefs.activeProfileId(context) != second.id)
     }
+
+    @Test
+    fun `renaming keeps the profile's settings`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.saveFor(context, first.id, Prefs.loadFor(context, first.id).copy(zoom = 2.7f))
+
+        Prefs.renameProfile(context, first.id, "New name")
+
+        val renamed = Prefs.profiles(context).first { it.name == "New name" }
+        assertEquals(first.id, renamed.id)
+        assertEquals(2.7f, Prefs.loadFor(context, renamed.id).zoom, 0.001f)
+    }
+
+    @Test
+    fun `the last profile cannot be deleted`() {
+        val only = Prefs.profiles(context).single()
+        assertFalse(Prefs.deleteProfile(context, only.id))
+        assertEquals(1, Prefs.profiles(context).size)
+    }
 }
