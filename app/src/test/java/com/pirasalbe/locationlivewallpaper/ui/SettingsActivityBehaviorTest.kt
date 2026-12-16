@@ -3,6 +3,8 @@ package com.pirasalbe.locationlivewallpaper.ui
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.TextView
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
@@ -176,6 +178,8 @@ class SettingsActivityBehaviorTest {
         val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
         dialog.listView.performItemClick(null, 1, 1)
         idle()
+        // Picking a profile reloads the screen as a draft.
+        activity = controller.get()
         assertEquals("selecting must not switch", original, Prefs.activeProfileId(activity))
 
         find<MaterialButton> { it.isEnabled && it.text.toString().startsWith("Apply") }.performClick()
@@ -185,5 +189,45 @@ class SettingsActivityBehaviorTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         assertEquals(second.id, Prefs.activeProfileId(activity))
+    }
+
+    @Test
+    fun `creating a profile selects it without activating it`() {
+        val original = Prefs.activeProfileId(activity)
+
+        find<ImageButton> { it.contentDescription == "New profile" }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val input =
+            descendants(dialog.window!!.decorView as android.view.ViewGroup)
+                .filterIsInstance<EditText>()
+                .first()
+        input.setText("Third")
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+
+        assertEquals(original, Prefs.activeProfileId(activity))
+        assertTrue(Prefs.profiles(activity).any { it.name == "Third" })
+        assertTrue(find<MaterialButton> { it.isEnabled && it.text.toString().startsWith("Apply") }.isEnabled)
+    }
+
+    @Test
+    fun `editing a draft saves it to the draft profile, not the active one`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+
+        find<MaterialButton> { it.contentDescription == "Select profile" }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        dialog.listView.performItemClick(null, 1, 1)
+        idle()
+        activity = controller.get()
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+
+        assertTrue("the draft must keep the edit", Prefs.loadFor(activity, second.id).earth)
+        assertFalse("the active profile must stay untouched", Prefs.loadFor(activity, activeId).earth)
     }
 }

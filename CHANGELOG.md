@@ -13,7 +13,7 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 
 ### Changed
 - Profile switching is explicit: pick a profile in the header, then press Apply (Material split
-  button).
+  button). Creating or duplicating a profile only selects it.
 - Material Components 1.14.0 and Android Gradle Plugin 8.7.3.
 
 ## 1.1.2
