@@ -21,6 +21,8 @@ import com.pirasalbe.locationlivewallpaper.testing.IntegrationTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
 import java.time.Duration
 
 /**
@@ -83,6 +86,41 @@ class SettingsActivityBehaviorTest {
     }
 
     private fun text(value: String): TextView = find<TextView> { it.text == value }
+
+    /** Creates a profile through the header button, as a user would. */
+    private fun createProfileThroughUi(name: String): Prefs.Profile {
+        find<ImageButton> { it.contentDescription == "New profile" }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val input =
+            descendants(dialog.window!!.decorView as ViewGroup)
+                .filterIsInstance<EditText>()
+                .first()
+        input.setText(name)
+        dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        return Prefs.profiles(activity).first { it.name == name }
+    }
+
+    /** Picks the profile at [index] in the header picker; the screen reloads as its draft. */
+    private fun selectDraftThroughPicker(index: Int) {
+        find<MaterialButton> { it.contentDescription == "Select profile" }.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog).listView
+            .performItemClick(null, index, index.toLong())
+        idle()
+        activity = controller.get()
+    }
+
+    /** Waits for a background import to post its result back to the main thread. */
+    private fun awaitCondition(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertTrue("the condition was not met in time", condition())
+    }
 
     @Test
     fun `every page tab shows its page`() {
@@ -229,5 +267,116 @@ class SettingsActivityBehaviorTest {
 
         assertTrue("the draft must keep the edit", Prefs.loadFor(activity, second.id).earth)
         assertFalse("the active profile must stay untouched", Prefs.loadFor(activity, activeId).earth)
+    }
+
+    @Test
+    fun `duplicating a profile selects the copy without activating it`() {
+        val activeId = Prefs.activeProfileId(activity)
+
+        val copy = activity.duplicateSelectedProfile()
+        idle()
+
+        assertNotNull(copy)
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertEquals(2, Prefs.profiles(activity).size)
+        assertEquals("the copy must be the selection", copy!!.id, activity.selectedProfileId)
+        assertTrue(find<MaterialButton> { it.text == "Apply" }.isEnabled)
+    }
+
+    @Test
+    fun `deleting the selected draft keeps the active profile`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        assertEquals(second.id, activity.selectedProfileId)
+
+        activity.deleteProfile(second.id)
+        idle()
+        activity = controller.get()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertEquals(1, Prefs.profiles(activity).size)
+        assertEquals(activeId, activity.selectedProfileId)
+    }
+
+    @Test
+    fun `setting a photo on a draft stores it on the draft and refreshes the preview`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+
+        val photo =
+            File(activity.cacheDir, "draft-photo.png").apply {
+                writeBytes(
+                    android.util.Base64.decode(
+                        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                        android.util.Base64.DEFAULT,
+                    ),
+                )
+            }
+        tab("Photo").select()
+        idle()
+        find<MaterialButton> { it.text == "Choose photo" }.performClick()
+        idle()
+        assertEquals("the picker must target the draft", second.id, activity.photoTargetProfileId)
+
+        activity.previewBackdrop = null
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.id == second.id }.photoUri != null }
+
+        assertEquals(
+            android.net.Uri.fromFile(photo).toString(),
+            Prefs.profiles(activity).first { it.id == second.id }.photoUri,
+        )
+        assertNull("the active profile must stay untouched", Prefs.profiles(activity).first { it.id == activeId }.photoUri)
+        assertNotNull("the preview must show the draft photo", activity.previewBackdrop)
+    }
+
+    @Test
+    fun `creating, editing and deleting a draft keeps the active profile`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val activeBefore = Prefs.loadFor(activity, activeId)
+
+        val draft = createProfileThroughUi("Third")
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertEquals(draft.id, activity.selectedProfileId)
+
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        assertTrue("the edit must stay in the draft", Prefs.loadFor(activity, draft.id).earth)
+        assertEquals("the active profile must stay untouched", activeBefore, Prefs.loadFor(activity, activeId))
+
+        activity.deleteProfile(draft.id)
+        idle()
+        activity = controller.get()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertEquals(activeBefore, Prefs.loadFor(activity, activeId))
+        assertEquals(1, Prefs.profiles(activity).size)
+    }
+
+    @Test
+    fun `a second draft does not leak into the first when it is deleted`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val first = createProfileThroughUi("First draft")
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        assertTrue(Prefs.loadFor(activity, first.id).earth)
+
+        val second = createProfileThroughUi("Second draft")
+        assertTrue("a new draft starts from the screen", Prefs.loadFor(activity, second.id).earth)
+
+        find<MaterialButton> { it.text == "Map" }.performClick()
+        idle()
+        assertFalse(Prefs.loadFor(activity, second.id).earth)
+        assertTrue("the first draft must not follow the second", Prefs.loadFor(activity, first.id).earth)
+
+        activity.deleteProfile(second.id)
+        idle()
+        activity = controller.get()
+
+        assertEquals(activeId, Prefs.activeProfileId(activity))
+        assertTrue("the original draft must survive", Prefs.loadFor(activity, first.id).earth)
+        assertEquals(2, Prefs.profiles(activity).size)
     }
 }

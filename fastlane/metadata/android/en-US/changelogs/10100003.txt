@@ -1,1 +1,1 @@
-Switch profiles explicitly: pick one in the header, then Apply. Dependency updates and internal improvements.
+Switch profiles explicitly: pick one in the header, then Apply. The preview and settings follow the picked profile, and photo or menu actions apply to it. Fixes for new and deleted profiles, the preview, and dependency updates.

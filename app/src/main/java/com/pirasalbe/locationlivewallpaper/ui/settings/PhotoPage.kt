@@ -24,7 +24,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.choose_photo)
             setOnClickListener {
-                photoTargetProfileId = selectedProfileId()
+                photoTargetProfileId = selectedProfileId
                 runCatching { pickPhoto.launch(arrayOf("image/*")) }
                     .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
             }
@@ -34,7 +34,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.remove_photo)
             setOnClickListener {
-                val target = selectedProfileId()
+                val target = selectedProfileId
                 Prefs.setProfilePhoto(this@buildPhotoPage, target, null)
                 if (target == Prefs.activeProfileId(this@buildPhotoPage)) {
                     // Only the active profile owns the stored backdrop.

@@ -10,11 +10,19 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 ### Added
 - Tests that selecting a profile never activates it, that Apply does, and that the Tasker
   screen's selection never changes the active profile.
+- Tests for draft editing: edits stay in the draft, menu actions and photo picks target the
+  selection, and nested drafts do not leak into each other when one is deleted.
 
 ### Changed
 - Profile switching is explicit: pick a profile in the header, then press Apply (Material split
   button). Creating or duplicating a profile only selects it.
 - Material Components 1.14.0 and Android Gradle Plugin 8.7.3.
+
+### Fixed
+- A new profile started from another profile's settings instead of the ones on screen.
+- Deleting a draft could overwrite the active profile's settings.
+- A photo picked for a non-active profile did not refresh the preview.
+- The preview could crash when it was rendered after the screen was closed.
 
 ## 1.1.2
 
