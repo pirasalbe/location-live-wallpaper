@@ -330,7 +330,12 @@ class SettingsActivity : AppCompatActivity() {
         profileHeaderView = profileHeader()
         profilesPage.addView(profileHeaderView, LinearLayout.LayoutParams(-1, -2))
 
-        bodyFrame = FrameLayout(this)
+        bodyFrame =
+            FrameLayout(this).apply {
+                // The FAB shadow extends past the button: never clip it.
+                clipChildren = false
+                clipToPadding = false
+            }
         val bodyColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tabs =
             TabLayout(this).apply {
@@ -390,7 +395,7 @@ class SettingsActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
                 // Room for the FAB shadow, which the parent must not clip.
                 bottomMargin = dp(24)
-                rightMargin = dp(8)
+                rightMargin = dp(16)
             },
         )
         profilesPage.addView(bodyFrame, LinearLayout.LayoutParams(-1, 0, 1f))
