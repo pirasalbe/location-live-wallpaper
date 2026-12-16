@@ -54,7 +54,7 @@ class WallpaperPreview(private val imageView: ImageView) {
 
         val current = token.incrementAndGet()
         val fix = Loc.stored(context) ?: Loc.sample()
-        exec.execute {
+        submit {
             val bitmap =
                 runCatching {
                     if (useWallpaperSize) {
@@ -66,10 +66,19 @@ class WallpaperPreview(private val imageView: ImageView) {
                     } else {
                         Render.draw(context, settings, fix, wDp.coerceAtLeast(64), hDp.coerceAtLeast(48), backdrop, ignoreStoredPhoto)
                     }
-                }.onFailure { AppLog.w("Preview", "Render failed", it) }.getOrNull() ?: return@execute
+                }.onFailure { AppLog.w("Preview", "Render failed", it) }.getOrNull() ?: return@submit
             main.post {
                 if (current == token.get()) imageView.setImageBitmap(bitmap)
             }
+        }
+    }
+
+    /** Runs [task] unless the preview was destroyed in the meantime. */
+    private fun submit(task: Runnable) {
+        try {
+            exec.execute(task)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // destroy() shut the executor down after the task was scheduled.
         }
     }
 
