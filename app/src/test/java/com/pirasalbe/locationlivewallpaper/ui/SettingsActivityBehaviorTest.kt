@@ -398,6 +398,57 @@ class SettingsActivityBehaviorTest {
     }
 
     @Test
+    fun `a photo picked for the active profile is not imported after switching`() {
+        val firstId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+        val photo = File(activity.cacheDir, "race-photo.png").apply {
+            writeBytes(
+                android.util.Base64.decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                    android.util.Base64.DEFAULT,
+                ),
+            )
+        }
+
+        // The picker was opened while First was active...
+        activity.photoTargetProfileId = firstId
+        // ...and the user switched to Second before it returned.
+        Prefs.setActiveProfile(activity, second.id)
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        awaitCondition { Prefs.profiles(activity).first { it.id == firstId }.photoUri != null }
+
+        val picked = Prefs.profiles(activity).first { it.id == firstId }
+        assertEquals(android.net.Uri.fromFile(photo).toString(), picked.photoUri)
+        assertFalse("the stored backdrop belongs to the new active profile", picked.photoOwned)
+        assertFalse("no backdrop was imported for the old one", Background.has(activity))
+    }
+
+    @Test
+    fun `a draft id saved before its profile was deleted is ignored`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val ghost = Prefs.createProfile(activity, "Ghost")
+        Prefs.deleteProfile(activity, ghost.id)
+
+        activity.intent.putExtra(SettingsActivity.EXTRA_DRAFT_PROFILE, ghost.id)
+        activity.recreate()
+        activity = controller.get()
+
+        assertEquals(activeId, activity.selectedProfileId)
+    }
+
+    @Test
+    fun `the picker lists every profile with its full name`() {
+        Prefs.createProfile(activity, "A very long profile name that should not be cut in the picker")
+        find<MaterialButton> { it.contentDescription == "Select profile" }.performClick()
+        idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+        val items = (0 until dialog.listView.adapter.count).map { dialog.listView.adapter.getItem(it) as String }
+
+        assertEquals(Prefs.profiles(activity).map { it.name }, items)
+    }
+
+    @Test
     fun `applying a draft keeps its photo`() {
         val second = Prefs.createProfile(activity, "Second")
         selectDraftThroughPicker(1)

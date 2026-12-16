@@ -45,7 +45,7 @@ class TaskerEditActivity : AppCompatActivity() {
     private var refresh = false
 
     /** Decoded in memory for the preview only; nothing is imported until the task fires. */
-    private var previewBackdrop: Bitmap? = null
+    internal var previewBackdrop: Bitmap? = null
     private var previewOwnsStoredPhoto = false
 
     private lateinit var previewImg: ImageView
