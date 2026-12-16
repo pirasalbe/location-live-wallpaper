@@ -216,7 +216,8 @@ class SettingsActivity : AppCompatActivity() {
         loadedStamp = Prefs.stamp(this)
         // A picked profile is edited as a draft: loaded here, saved only on Apply.
         val draftId =
-            savedInstanceState?.getString(KEY_DRAFT_PROFILE) ?: intent.getStringExtra(EXTRA_DRAFT_PROFILE)
+            (savedInstanceState?.getString(KEY_DRAFT_PROFILE) ?: intent.getStringExtra(EXTRA_DRAFT_PROFILE))
+                ?.takeIf { id -> Prefs.profiles(this).any { it.id == id } }
         suppressAutoSave = draftId != null
         pendingProfileId = draftId
         suppressAutoSave = false
@@ -308,7 +309,25 @@ class SettingsActivity : AppCompatActivity() {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
-        profilesPage.addView(previewLabel, LinearLayout.LayoutParams(-1, -2))
+        profileStatus =
+            TextView(this).apply {
+                setTextAppearance(M.style.TextAppearance_Material3_TitleSmall)
+                setPadding(dp(8), dp(2), 0, dp(6))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = dp(180)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                alpha = 0.72f
+            }
+        profilesPage.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(previewLabel, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(profileStatus, LinearLayout.LayoutParams(-2, -2))
+            },
+            LinearLayout.LayoutParams(-1, -2),
+        )
         profileHeaderView = profileHeader()
         profilesPage.addView(profileHeaderView, LinearLayout.LayoutParams(-1, -2))
 
@@ -598,7 +617,9 @@ class SettingsActivity : AppCompatActivity() {
             iconButton(R.drawable.ic_add, getString(R.string.new_profile)) {
                 promptProfileName(getString(R.string.new_profile), "") { name ->
                     // Creating is not activating: select it, the user presses Apply.
-                    pendingProfileId = Prefs.createProfile(this, name).id
+                    val created = Prefs.createProfile(this, name)
+                    Prefs.saveFor(this, created.id, currentSettings())
+                    pendingProfileId = created.id
                     updateProfileSelection()
                 }
             },
@@ -611,13 +632,6 @@ class SettingsActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(dp(48), dp(48)),
         )
         wrap.addView(row)
-        profileStatus =
-            TextView(this).apply {
-                setTextAppearance(M.style.TextAppearance_Material3_BodySmall)
-                setPadding(dp(4), dp(4), 0, 0)
-                alpha = 0.72f
-            }
-        wrap.addView(profileStatus)
         updateProfileSelection()
         return wrap
     }
@@ -701,6 +715,7 @@ class SettingsActivity : AppCompatActivity() {
                                     // profile that becomes active next.
                                     activateAndReload(Prefs.activeProfileId(this@SettingsActivity), persist = false)
                                 } else {
+                                    pendingProfileId = null
                                     suppressAutoSave = true
                                     recreate()
                                 }
@@ -1030,6 +1045,11 @@ class SettingsActivity : AppCompatActivity() {
                 // stored backdrop when it was active and the import succeeded.
                 Prefs.setProfilePhoto(applicationContext, targetId, uri.toString(), owned = imported == true)
                 if (imported == null) {
+                    // The preview shows the selected profile: pick the new photo up.
+                    if (targetId == selectedProfileId()) {
+                        loadProfilePhoto()
+                        schedulePreview()
+                    }
                     Toast.makeText(
                         this,
                         getString(R.string.photo_saved_for_it_loads_when, targetName),
