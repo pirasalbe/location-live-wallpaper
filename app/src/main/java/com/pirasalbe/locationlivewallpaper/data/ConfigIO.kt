@@ -5,7 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Plain-JSON backup of every profile and global setting the app stores, except photos.
+ * Plain-JSON backup of every profile and global setting the app stores. Profile photo pointers are
+ * included, but the image files are not: an import only keeps a pointer it can still read.
  * API keys are included verbatim, so the exported file is a secret: treat it like a password.
  */
 object ConfigIO {
@@ -42,12 +43,14 @@ object ConfigIO {
             }.getOrNull() ?: "?"
         val profiles = JSONArray()
         Prefs.profiles(context).forEach { profile ->
-            profiles.put(
+            val entry =
                 JSONObject()
                     .put("id", profile.id)
                     .put("name", profile.name)
-                    .put("settings", profileJson(Prefs.loadFor(context, profile.id))),
-            )
+                    .put("settings", profileJson(Prefs.loadFor(context, profile.id)))
+            // The pointer, not the image: an import keeps it only if it still resolves.
+            profile.photoUri?.let { entry.put("photoUri", it) }
+            profiles.put(entry)
         }
         return JSONObject()
             .put("app", APP_ID)
@@ -94,8 +97,9 @@ object ConfigIO {
             val entry = arr.optJSONObject(i) ?: continue
             val id = entry.optString("id").takeIf { it.isNotBlank() } ?: continue
             val name = entry.optString("name").takeIf { it.isNotBlank() } ?: "Profile ${i + 1}"
-            // Photo pointers are deliberately not imported: they point at files on another device.
-            list += Prefs.Profile(id, name)
+            // A pointer from another device may not resolve here: keep it only when it does.
+            val photoUri = entry.optString("photoUri").takeIf { it.isNotBlank() && resolves(context, it) }
+            list += Prefs.Profile(id, name, photoUri = photoUri)
             settingsById[id] = settingsFrom(entry.optJSONObject("settings") ?: JSONObject(), current)
         }
         if (list.isEmpty()) return ImportResult(false, "The file does not contain any profile.")
@@ -106,6 +110,15 @@ object ConfigIO {
         settingsById.forEach { (id, settings) -> Prefs.saveFor(context, id, settings) }
         return ImportResult(true, "Imported ${list.size} profile(s). Reopen the wallpaper to apply them everywhere.")
     }
+
+    /** True when the document behind [uri] can still be opened and is not empty. */
+    private fun resolves(
+        context: Context,
+        uri: String,
+    ): Boolean =
+        runCatching {
+            context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { it.read() >= 0 } ?: false
+        }.getOrDefault(false)
 
     /** Reads one settings object, keeping [current] for missing or invalid values. */
     private fun settingsFrom(

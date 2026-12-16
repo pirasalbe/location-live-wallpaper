@@ -1,15 +1,18 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /** Locks the export/import format: globals at the root, profile-specific values in profiles. */
 @RunWith(RobolectricTestRunner::class)
@@ -117,5 +120,54 @@ class ConfigIOTest {
         Prefs.store(context).edit().clear().commit()
         assertTrue(ConfigIO.import(context, exported).ok)
         assertEquals(Prefs.profiles(context).first().id, Prefs.activeProfileId(context))
+    }
+
+    @Test
+    fun `export keeps the profile photo pointers`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.setProfilePhoto(context, first.id, "content://photos/first.png")
+        val second = Prefs.createProfile(context, "Second")
+
+        val profiles = JSONObject(ConfigIO.export(context)).getJSONArray("profiles")
+        val exported = (0 until profiles.length()).map { profiles.getJSONObject(it) }
+
+        assertEquals(
+            "content://photos/first.png",
+            exported.first { it.getString("id") == first.id }.getString("photoUri"),
+        )
+        assertFalse(
+            "a profile without a photo exports no pointer",
+            exported.first { it.getString("id") == second.id }.has("photoUri"),
+        )
+    }
+
+    @Test
+    fun `import restores a photo pointer that still resolves`() {
+        val photo = File(context.cacheDir, "kept.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val first = Prefs.profiles(context).first()
+        Prefs.setProfilePhoto(context, first.id, Uri.fromFile(photo).toString())
+        val exported = ConfigIO.export(context)
+
+        Prefs.store(context).edit().clear().commit()
+        val result = ConfigIO.import(context, exported)
+
+        assertTrue(result.message, result.ok)
+        val imported = Prefs.profiles(context).first { it.id == first.id }
+        assertEquals(Uri.fromFile(photo).toString(), imported.photoUri)
+        assertFalse("an import never claims the stored backdrop", imported.photoOwned)
+    }
+
+    @Test
+    fun `import skips a photo pointer that no longer resolves`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.setProfilePhoto(context, first.id, "content://photos/gone.png")
+        val exported = ConfigIO.export(context)
+
+        Prefs.store(context).edit().clear().commit()
+        val result = ConfigIO.import(context, exported)
+
+        assertTrue("the import must still succeed", result.ok)
+        assertEquals(1, Prefs.profiles(context).size)
+        assertNull("an unreadable pointer is dropped", Prefs.profiles(context).first().photoUri)
     }
 }
