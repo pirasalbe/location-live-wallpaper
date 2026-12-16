@@ -24,7 +24,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.choose_photo)
             setOnClickListener {
-                photoTargetProfileId = selectedProfileId
+                target.openPhotoPicker()
                 runCatching { pickPhoto.launch(arrayOf("image/*")) }
                     .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
             }
@@ -34,9 +34,9 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.remove_photo)
             setOnClickListener {
-                val target = selectedProfileId
-                Prefs.setProfilePhoto(this@buildPhotoPage, target, null)
-                if (target == Prefs.activeProfileId(this@buildPhotoPage)) {
+                val profileId = selectedProfileId
+                Prefs.setProfilePhoto(this@buildPhotoPage, profileId, null)
+                if (profileId == target.activeId) {
                     // Only the active profile owns the stored backdrop.
                     Background.clear(this@buildPhotoPage)
                     WallpaperBus.colorsChanged?.invoke()
@@ -80,7 +80,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
 internal fun SettingsActivity.syncBackground() {
     val selected = selectedProfile()
     // The stored backdrop belongs to the active profile; a draft only has its pointer.
-    val has = selected.photoUri != null || (selected.id == Prefs.activeProfileId(this) && Background.has(this))
+    val has = selectedProfileHasPhoto(selected)
     photoInfo.text = if (has) getString(R.string.photo_used) else getString(R.string.photo_none)
     photoInfo.alpha = 0.72f
     removePhoto.isEnabled = has

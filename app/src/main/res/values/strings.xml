@@ -10,6 +10,7 @@
     <string name="importing_photo">Importing photo…</string>
     <string name="profile_name">Profile name</string>
     <string name="profile_delete_last_toast">The last profile cannot be deleted</string>
+    <string name="profile_deleted_photo_ignored">That profile was deleted, so the photo was not saved</string>
     <string name="profile">Profile</string>
     <string name="set_wallpaper">Set wallpaper</string>
     <string name="overlay">Overlay</string>

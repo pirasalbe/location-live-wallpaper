@@ -38,6 +38,9 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Behavior of the settings screen while its pages are extracted into their own files:
@@ -49,6 +52,7 @@ class SettingsActivityBehaviorTest {
     private lateinit var controller: ActivityController<SettingsActivity>
     private lateinit var activity: SettingsActivity
     private val realDownload = Net.download
+    private val activationExecutor = Executors.newSingleThreadExecutor()
 
     @Before
     fun setUp() {
@@ -59,12 +63,31 @@ class SettingsActivityBehaviorTest {
         }
         controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         activity = controller.get()
+        // Photo/export work runs where it is called; activation keeps a thread that
+        // settleActivation can wait for instead of sleeping.
+        activity.ioExec = Executor { it.run() }
+        activity.runInBackground = { work -> activationExecutor.execute(work) }
     }
 
     @After
     fun tearDown() {
         Net.download = realDownload
+        activationExecutor.shutdownNow()
+        // A test may leave a recreate() queued; run it now, while the controller is alive,
+        // instead of letting it fail the next test's setUp.
+        drainMainLooper()
         if (::activity.isInitialized && !activity.isDestroyed) controller.pause().stop().destroy()
+    }
+
+    private fun drainMainLooper() {
+        repeat(10) {
+            try {
+                shadowOf(Looper.getMainLooper()).idle()
+                return
+            } catch (_: IllegalStateException) {
+                // The queued task targeted an already destroyed activity: keep draining.
+            }
+        }
     }
 
     private fun descendants(group: ViewGroup): Sequence<View> =
@@ -116,18 +139,18 @@ class SettingsActivityBehaviorTest {
         activity = controller.get()
     }
 
-    /** Waits for the activation thread to post its recreate() and runs it. */
+    /** Waits for the activation thread to finish, then runs its posted recreate(). */
     private fun settleActivation() {
-        Thread.sleep(300)
+        activationExecutor.submit {}.get(5, TimeUnit.SECONDS)
         shadowOf(Looper.getMainLooper()).idle()
         activity = controller.get()
     }
 
-    /** Waits for a background import to post its result back to the main thread. */
+    /** Polls main-thread work until [condition] holds; background work is bounded by the test. */
     private fun awaitCondition(condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
+            Thread.sleep(10)
             shadowOf(Looper.getMainLooper()).idle()
         }
         assertTrue("the condition was not met in time", condition())
@@ -327,7 +350,7 @@ class SettingsActivityBehaviorTest {
         idle()
         find<MaterialButton> { it.text == "Choose photo" }.performClick()
         idle()
-        assertEquals("the picker must target the draft", second.id, activity.photoTargetProfileId)
+        assertEquals("the picker must target the draft", second.id, activity.target.photoTargetId)
 
         activity.previewBackdrop = null
         activity.importPhoto(android.net.Uri.fromFile(photo))
@@ -412,7 +435,8 @@ class SettingsActivityBehaviorTest {
             }
 
         // The picker was opened while First was active...
-        activity.photoTargetProfileId = firstId
+        activity.target.select(firstId)
+        activity.target.openPhotoPicker()
         // ...and the user switched to Second before it returned.
         Prefs.setActiveProfile(activity, second.id)
         activity.importPhoto(android.net.Uri.fromFile(photo))
@@ -425,6 +449,23 @@ class SettingsActivityBehaviorTest {
     }
 
     @Test
+    fun `a photo picked for a profile deleted meanwhile is not saved`() {
+        val ghost = Prefs.createProfile(activity, "Ghost")
+        activity.target.select(ghost.id)
+        activity.target.openPhotoPicker()
+        Prefs.deleteProfile(activity, ghost.id)
+        val photo =
+            File(activity.cacheDir, "ghost-photo.png").apply {
+                writeBytes(byteArrayOf(1, 2, 3))
+            }
+
+        activity.importPhoto(android.net.Uri.fromFile(photo))
+        idle()
+
+        assertTrue("no profile must receive the photo", Prefs.profiles(activity).all { it.photoUri == null })
+    }
+
+    @Test
     fun `a draft id saved before its profile was deleted is ignored`() {
         val activeId = Prefs.activeProfileId(activity)
         val ghost = Prefs.createProfile(activity, "Ghost")
@@ -432,6 +473,7 @@ class SettingsActivityBehaviorTest {
 
         activity.intent.putExtra(SettingsActivity.EXTRA_DRAFT_PROFILE, ghost.id)
         activity.recreate()
+        idle()
         activity = controller.get()
 
         assertEquals(activeId, activity.selectedProfileId)

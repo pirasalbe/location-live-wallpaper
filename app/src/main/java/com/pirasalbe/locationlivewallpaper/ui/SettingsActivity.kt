@@ -65,6 +65,7 @@ import com.pirasalbe.locationlivewallpaper.data.StyleSelection
 import com.pirasalbe.locationlivewallpaper.data.TempUnit
 import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
 import com.pirasalbe.locationlivewallpaper.ui.preview.WallpaperPreview
+import com.pirasalbe.locationlivewallpaper.ui.settings.ProfileTarget
 import com.pirasalbe.locationlivewallpaper.ui.settings.buildConfigurationPage
 import com.pirasalbe.locationlivewallpaper.ui.settings.buildInfoPage
 import com.pirasalbe.locationlivewallpaper.ui.settings.buildOverlayPage
@@ -77,6 +78,8 @@ import com.pirasalbe.locationlivewallpaper.ui.settings.syncSections
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncStyleMode
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
 import java.util.Locale
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import com.google.android.material.R as M
@@ -174,12 +177,21 @@ class SettingsActivity : AppCompatActivity() {
 
     /**
      * The profile the whole screen targets: the active one, or a picked draft that was not
-     * applied yet. Every control, the preview, the label and autosave use it.
+     * applied yet. Every control, the preview, the label and autosave go through it.
      */
-    internal var selectedProfileId: String = ""
+    internal lateinit var target: ProfileTarget
+
+    internal val selectedProfileId: String get() = target.selectedId
 
     internal fun selectedProfile(): Prefs.Profile =
-        Prefs.profiles(this).firstOrNull { it.id == selectedProfileId } ?: Prefs.activeProfile(this)
+        Prefs.profiles(this).firstOrNull { it.id == target.selectedId } ?: Prefs.activeProfile(this)
+
+    /**
+     * True when [profile] has a photo to show or remove: its own pointer, or - only for the active
+     * profile - the stored backdrop.
+     */
+    internal fun selectedProfileHasPhoto(profile: Prefs.Profile): Boolean =
+        profile.photoUri != null || (profile.id == target.activeId && Background.has(this))
 
     private var applyProfileButton: MaterialButton? = null
     private var profileStatus: TextView? = null
@@ -198,14 +210,18 @@ class SettingsActivity : AppCompatActivity() {
     internal lateinit var removePhoto: MaterialButton
 
     internal lateinit var preview: WallpaperPreview
-    private val ioExec = Executors.newSingleThreadExecutor()
+
+    /** Background work for photos, exports and imports; tests swap in a direct executor. */
+    internal var ioExec: Executor = Executors.newSingleThreadExecutor()
+
+    /** Runs profile activation off the main thread; tests swap in a direct call. */
+    internal var runInBackground: (Runnable) -> Unit = { work ->
+        Thread(work).apply { isDaemon = true }.start()
+    }
     private val main = Handler(Looper.getMainLooper())
     private var saveRunnable: Runnable? = null
     private var suppressAutoSave = false
     private var loadedStamp = 0L
-
-    /** Profile that was active when the photo picker was opened; the callback may arrive later. */
-    internal var photoTargetProfileId: String? = null
 
     /** Last keyboard visibility reported by the inset listener, used to log transitions only. */
     private var imeVisible = false
@@ -218,7 +234,7 @@ class SettingsActivity : AppCompatActivity() {
         val draftId =
             (savedInstanceState?.getString(KEY_DRAFT_PROFILE) ?: intent.getStringExtra(EXTRA_DRAFT_PROFILE))
                 ?.takeIf { id -> Prefs.profiles(this).any { it.id == id } }
-        selectedProfileId = draftId ?: Prefs.activeProfileId(this)
+        target = ProfileTarget(Prefs.activeProfileId(this), draftId)
         suppressAutoSave = false
         val settings = draftId?.let { Prefs.loadFor(this, it) } ?: Prefs.load(this)
         earth = settings.earth
@@ -537,7 +553,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(KEY_PREVIEW_EXPANDED, previewExpanded)
-        outState.putString(KEY_DRAFT_PROFILE, selectedProfileId.takeIf { it != Prefs.activeProfileId(this) })
+        outState.putString(KEY_DRAFT_PROFILE, target.draftId())
         super.onSaveInstanceState(outState)
     }
 
@@ -551,7 +567,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         saveRunnable?.let { main.removeCallbacks(it) }
         if (::preview.isInitialized) preview.destroy()
-        ioExec.shutdownNow()
+        (ioExec as? ExecutorService)?.shutdownNow()
         super.onDestroy()
     }
 
@@ -576,16 +592,14 @@ class SettingsActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-        val active = Prefs.activeProfile(this)
-
         // A profile is only activated on purpose: pick one, then Apply (Material split button).
         val split = MaterialSplitButton(this)
         applyProfileButton =
             MaterialButton(this, null, M.attr.materialButtonTonalStyle).apply {
                 setOnClickListener {
-                    val id = selectedProfileId
-                    if (id == Prefs.activeProfileId(this@SettingsActivity)) return@setOnClickListener
+                    if (!target.isDraft) return@setOnClickListener
                     // Commit the draft into its own profile, then activate it.
+                    val id = target.selectedId
                     val draft = currentSettings()
                     Prefs.saveFor(this@SettingsActivity, id, draft)
                     Prefs.saveGlobals(this@SettingsActivity, draft)
@@ -642,16 +656,15 @@ class SettingsActivity : AppCompatActivity() {
     /** Reflects the selected profile in the header; Apply is only offered for a draft. */
     private fun updateProfileSelection() {
         val profiles = Prefs.profiles(this)
-        val activeId = Prefs.activeProfileId(this)
-        if (profiles.none { it.id == selectedProfileId }) selectedProfileId = activeId
-        val selected = profiles.firstOrNull { it.id == selectedProfileId }
+        target.sync(Prefs.activeProfileId(this), profiles.map { it.id })
+        val selected = profiles.firstOrNull { it.id == target.selectedId }
         applyProfileButton?.apply {
             text = getString(R.string.apply)
-            isEnabled = selected != null && selectedProfileId != activeId
+            isEnabled = selected != null && target.isDraft
         }
-        val activeName = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
+        val activeName = profiles.firstOrNull { it.id == target.activeId }?.name.orEmpty()
         profileStatus?.text =
-            if (selectedProfileId != activeId) {
+            if (target.isDraft) {
                 selected?.let { getString(R.string.selected_profile_not_applied, it.name) }
             } else {
                 getString(R.string.active_profile, activeName)
@@ -662,13 +675,12 @@ class SettingsActivity : AppCompatActivity() {
     /** Picks a profile for the header; it is not activated until Apply is pressed. */
     private fun showProfilePicker() {
         val profiles = Prefs.profiles(this)
-        val activeId = Prefs.activeProfileId(this)
-        val checked = profiles.indexOfFirst { it.id == selectedProfileId }.coerceAtLeast(0)
+        val checked = profiles.indexOfFirst { it.id == target.selectedId }.coerceAtLeast(0)
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.profile))
             .setSingleChoiceItems(profiles.map { it.name }.toTypedArray(), checked) { dialog, which ->
                 dialog.dismiss()
-                reloadAsDraft(profiles[which].id.takeIf { it != Prefs.activeProfileId(this@SettingsActivity) })
+                reloadAsDraft(profiles[which].id)
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
@@ -676,8 +688,9 @@ class SettingsActivity : AppCompatActivity() {
 
     /** Reloads the screen as [id]'s draft, or as the active profile when [id] is null. */
     private fun reloadAsDraft(id: String?) {
-        selectedProfileId = id ?: Prefs.activeProfileId(this)
-        if (id == null) intent.removeExtra(EXTRA_DRAFT_PROFILE) else intent.putExtra(EXTRA_DRAFT_PROFILE, id)
+        target.select(id)
+        val draftId = target.draftId()
+        if (draftId == null) intent.removeExtra(EXTRA_DRAFT_PROFILE) else intent.putExtra(EXTRA_DRAFT_PROFILE, draftId)
         // The old instance must not save its values into the profile being loaded.
         suppressAutoSave = true
         recreate()
@@ -726,9 +739,9 @@ class SettingsActivity : AppCompatActivity() {
      * until Apply.
      */
     internal fun duplicateSelectedProfile(): Prefs.Profile? {
-        val copy = Prefs.duplicateProfile(this, selectedProfileId)
+        val copy = Prefs.duplicateProfile(this, target.selectedId)
         if (copy != null) {
-            selectedProfileId = copy.id
+            target.select(copy.id)
             updateProfileSelection()
         }
         return copy
@@ -739,16 +752,16 @@ class SettingsActivity : AppCompatActivity() {
      * applies the next.
      */
     internal fun deleteProfile(id: String) {
-        val wasActive = id == Prefs.activeProfileId(this)
+        val wasActive = id == target.activeId
         if (!Prefs.deleteProfile(this, id)) return
         intent.removeExtra(EXTRA_DRAFT_PROFILE)
+        // The deleted profile cannot stay selected, nor be the pending photo target.
+        target.sync(Prefs.activeProfileId(this), Prefs.profiles(this).map { it.id })
         if (wasActive) {
             // Its in-memory settings must not be persisted into the profile that becomes
             // active next.
-            selectedProfileId = Prefs.activeProfileId(this)
-            activateAndReload(selectedProfileId, persist = false)
+            activateAndReload(target.selectedId, persist = false)
         } else {
-            selectedProfileId = Prefs.activeProfileId(this)
             suppressAutoSave = true
             recreate()
         }
@@ -794,17 +807,17 @@ class SettingsActivity : AppCompatActivity() {
         saveRunnable?.let { main.removeCallbacks(it) }
         saveRunnable = null
         AppLog.d("Settings", "Switching to profile $id (persist=$persist)")
-        Thread {
+        runInBackground {
             Profiles.activate(this, id)
             runOnUiThread { recreate() }
-        }.apply { isDaemon = true }.start()
+        }
     }
 
-    /** Loads the active profile's photo for the preview and remembers whether it owns the stored file. */
+    /** Loads the selected profile's photo for the preview and remembers whether it owns the stored file. */
     private fun loadProfilePhoto() {
         val profile = selectedProfile()
         previewOwnsStoredPhoto =
-            profile.id == Prefs.activeProfileId(this) && profile.photoUri == null && profile.photoOwned
+            profile.id == target.activeId && profile.photoUri == null && profile.photoOwned
         previewBackdrop =
             profile.photoUri?.let { uri ->
                 decodePreview(Uri.parse(uri)).also {
@@ -927,15 +940,15 @@ class SettingsActivity : AppCompatActivity() {
     ) {
         if (suppressAutoSave) return
         // Edits belong to the selected profile: the draft when one is picked, else the active one.
-        val target = selectedProfileId
+        val profileId = target.selectedId
         val settings = currentSettings()
-        val changed = force || settings != Prefs.loadFor(this, target)
+        val changed = force || settings != Prefs.loadFor(this, profileId)
         if (changed) {
-            Prefs.saveFor(this, target, settings)
+            Prefs.saveFor(this, profileId, settings)
             Prefs.saveGlobals(this, settings)
             loadedStamp = Prefs.stamp(this)
         }
-        if (notifyWallpaper && changed && target == Prefs.activeProfileId(this)) WallpaperBus.request()
+        if (notifyWallpaper && changed && profileId == target.activeId) WallpaperBus.request()
     }
 
     private fun updatePreviewLabel() {
@@ -1037,10 +1050,16 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     internal fun importPhoto(uri: Uri) {
-        val targetId = photoTargetProfileId ?: Prefs.activeProfileId(this)
-        val targetName = Prefs.profiles(this).firstOrNull { it.id == targetId }?.name ?: targetId
-        photoTargetProfileId = null
-        AppLog.d("Settings", "Photo picked for '$targetName' ($targetId): $uri")
+        val targetId = target.consumePhotoTarget()
+        val targetProfile = targetId?.let { id -> Prefs.profiles(this).firstOrNull { it.id == id } }
+        if (targetProfile == null) {
+            // The profile the picker was opened for was deleted meanwhile: never retarget it.
+            AppLog.w("Settings", "Photo picked for a deleted profile, ignored: $uri")
+            Toast.makeText(this, getString(R.string.profile_deleted_photo_ignored), Toast.LENGTH_LONG).show()
+            return
+        }
+        val targetName = targetProfile.name
+        AppLog.d("Settings", "Photo picked for '$targetName' (${targetProfile.id}): $uri")
         // The pointer is only useful if the app can still read the document after a restart;
         // without this the profile photo fails to load the next time the profile is activated.
         val persisted =
