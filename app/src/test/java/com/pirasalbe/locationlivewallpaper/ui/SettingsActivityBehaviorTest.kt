@@ -99,6 +99,7 @@ class SettingsActivityBehaviorTest {
         input.setText(name)
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
+        activity = controller.get()
         return Prefs.profiles(activity).first { it.name == name }
     }
 
@@ -243,6 +244,7 @@ class SettingsActivityBehaviorTest {
         input.setText("Third")
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
+        activity = controller.get()
 
         assertEquals(original, Prefs.activeProfileId(activity))
         assertTrue(Prefs.profiles(activity).any { it.name == "Third" })
@@ -364,7 +366,10 @@ class SettingsActivityBehaviorTest {
         assertTrue(Prefs.loadFor(activity, first.id).earth)
 
         val second = createProfileThroughUi("Second draft")
-        assertTrue("a new draft starts from the screen", Prefs.loadFor(activity, second.id).earth)
+        assertFalse("a new draft starts from defaults", Prefs.loadFor(activity, second.id).earth)
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        assertTrue(Prefs.loadFor(activity, second.id).earth)
 
         find<MaterialButton> { it.text == "Map" }.performClick()
         idle()
@@ -378,5 +383,55 @@ class SettingsActivityBehaviorTest {
         assertEquals(activeId, Prefs.activeProfileId(activity))
         assertTrue("the original draft must survive", Prefs.loadFor(activity, first.id).earth)
         assertEquals(2, Prefs.profiles(activity).size)
+    }
+
+    @Test
+    fun `a new profile starts from default values, not from the edited draft`() {
+        val first = createProfileThroughUi("First draft")
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+        assertTrue(Prefs.loadFor(activity, first.id).earth)
+
+        val second = createProfileThroughUi("Second draft")
+
+        assertFalse("a new profile must start from defaults", Prefs.loadFor(activity, second.id).earth)
+        assertTrue("the edited draft must keep its values", Prefs.loadFor(activity, first.id).earth)
+    }
+
+    @Test
+    fun `editing the active profile does not change a draft`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        assertEquals(second.id, activity.selectedProfileId)
+
+        // Back to the active profile and edit it there.
+        selectDraftThroughPicker(0)
+        assertEquals(activeId, activity.selectedProfileId)
+        find<MaterialButton> { it.text == "Earth" }.performClick()
+        idle()
+
+        assertTrue(Prefs.loadFor(activity, activeId).earth)
+        assertFalse("the draft must not follow the active profile", Prefs.loadFor(activity, second.id).earth)
+    }
+
+    @Test
+    fun `removing a draft photo does not clear the active profile photo`() {
+        val activeId = Prefs.activeProfileId(activity)
+        val activePhoto = "content://photos/active.png"
+        Prefs.setProfilePhoto(activity, activeId, activePhoto, owned = true)
+        val second = Prefs.createProfile(activity, "Second")
+        selectDraftThroughPicker(1)
+        Prefs.setProfilePhoto(activity, second.id, "content://photos/draft.png")
+
+        tab("Photo").select()
+        idle()
+        find<MaterialButton> { it.text == "Remove photo" }.performClick()
+        idle()
+
+        assertNull(Prefs.profiles(activity).first { it.id == second.id }.photoUri)
+        val stillActive = Prefs.profiles(activity).first { it.id == activeId }
+        assertEquals("the active photo must survive", activePhoto, stillActive.photoUri)
+        assertTrue("the stored backdrop still belongs to the active profile", stillActive.photoOwned)
     }
 }

@@ -616,11 +616,9 @@ class SettingsActivity : AppCompatActivity() {
         row.addView(
             iconButton(R.drawable.ic_add, getString(R.string.new_profile)) {
                 promptProfileName(getString(R.string.new_profile), "") { name ->
-                    // Creating is not activating: select it, the user presses Apply.
-                    val created = Prefs.createProfile(this, name)
-                    Prefs.saveFor(this, created.id, currentSettings())
-                    selectedProfileId = created.id
-                    updateProfileSelection()
+                    // Creating is not activating, and the new profile has default values:
+                    // reload the screen as its draft so nothing from this one leaks into it.
+                    reloadAsDraft(Prefs.createProfile(this, name).id)
                 }
             },
             LinearLayout.LayoutParams(dp(48), dp(48)),
@@ -664,19 +662,20 @@ class SettingsActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.profile))
             .setSingleChoiceItems(profiles.map { it.name }.toTypedArray(), checked) { dialog, which ->
-                val picked = profiles[which].id
                 dialog.dismiss()
-                selectedProfileId = picked
-                if (picked == Prefs.activeProfileId(this@SettingsActivity)) {
-                    intent.removeExtra(EXTRA_DRAFT_PROFILE)
-                } else {
-                    intent.putExtra(EXTRA_DRAFT_PROFILE, picked)
-                }
-                suppressAutoSave = true
-                recreate()
+                reloadAsDraft(profiles[which].id.takeIf { it != Prefs.activeProfileId(this@SettingsActivity) })
             }
             .setNegativeButton(getString(R.string.cancel), null)
             .show()
+    }
+
+    /** Reloads the screen as [id]'s draft, or as the active profile when [id] is null. */
+    private fun reloadAsDraft(id: String?) {
+        selectedProfileId = id ?: Prefs.activeProfileId(this)
+        if (id == null) intent.removeExtra(EXTRA_DRAFT_PROFILE) else intent.putExtra(EXTRA_DRAFT_PROFILE, id)
+        // The old instance must not save its values into the profile being loaded.
+        suppressAutoSave = true
+        recreate()
     }
 
     private fun showProfileMenu(
