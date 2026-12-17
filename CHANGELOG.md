@@ -12,10 +12,16 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
   screen's selection never changes the active profile.
 - Tests for draft editing: edits stay in the draft, menu actions and photo picks target the
   selection, and nested drafts do not leak into each other when one is deleted.
+- One state holder for the active profile, the selected draft and a pending photo pick,
+  covered by an exhaustive state-machine test over operation sequences (internal).
+- A custom lint check that fails when a settings page reads the active profile instead of
+  the selected one (internal).
 
 ### Changed
 - Profile switching is explicit: pick a profile in the header, then press Apply (Material split
   button). Creating or duplicating a profile only selects it.
+- The map description and the profile status share one header row: the status is capped and
+  ellipsized, so a long profile name cannot overlap the map label.
 - Material Components 1.14.0 and Android Gradle Plugin 8.7.3.
 
 ### Fixed
@@ -23,6 +29,12 @@ All notable changes to Location Live Wallpaper. Versions follow `1.x`; the forma
 - Deleting a draft could overwrite the active profile's settings.
 - A photo picked for a non-active profile did not refresh the preview.
 - The preview could crash when it was rendered after the screen was closed.
+- The Photo page showed the active profile's stored photo instead of the selected profile's:
+  a draft with a photo showed "No photo", Remove stayed disabled, and removing a draft's photo
+  did not clear the preview.
+- Exported configurations dropped profile photos: export now writes the photo pointers and
+  import keeps a pointer only when it still resolves, otherwise the profile is kept without it.
+- The Set wallpaper button's shadow was clipped.
 
 ## 1.1.2
 
