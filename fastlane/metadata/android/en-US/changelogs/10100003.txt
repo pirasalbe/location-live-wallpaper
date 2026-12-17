@@ -1,0 +1,1 @@
+Switch profiles explicitly: pick one in the header, then Apply. The preview and settings follow the picked profile, and photo or menu actions apply to it. Exported configurations now keep profile photos. Fixes for new and deleted profiles, the photo page, the preview, and dependency updates.

@@ -382,8 +382,8 @@ object Prefs {
     ): Profile {
         val list = profiles(context).toMutableList()
         val prof = Profile("p" + System.currentTimeMillis().toString(36), uniqueName(list, name))
-        // Start from the current profile so the new one is immediately usable.
-        saveFor(context, prof.id, load(context))
+        // A new profile starts from the defaults, not from the profile being edited.
+        saveFor(context, prof.id, SettingsFields.seed())
         list.add(prof)
         writeProfiles(context, list)
         return prof

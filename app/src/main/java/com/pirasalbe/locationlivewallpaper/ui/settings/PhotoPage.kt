@@ -24,7 +24,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.choose_photo)
             setOnClickListener {
-                photoTargetProfileId = Prefs.activeProfileId(this@buildPhotoPage)
+                target.openPhotoPicker()
                 runCatching { pickPhoto.launch(arrayOf("image/*")) }
                     .onFailure { AppLog.w("Settings", "Could not open photo picker", it) }
             }
@@ -34,14 +34,19 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
         MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = getString(R.string.remove_photo)
             setOnClickListener {
-                Background.clear(this@buildPhotoPage)
+                val profileId = selectedProfileId
+                Prefs.setProfilePhoto(this@buildPhotoPage, profileId, null)
+                if (profileId == target.activeId) {
+                    // Only the active profile owns the stored backdrop.
+                    Background.clear(this@buildPhotoPage)
+                    WallpaperBus.colorsChanged?.invoke()
+                    refreshWallpaper()
+                }
+                // The preview shows the selected profile: drop its photo now.
                 previewBackdrop = null
                 previewOwnsStoredPhoto = false
-                Prefs.setProfilePhoto(this@buildPhotoPage, Prefs.activeProfileId(this@buildPhotoPage), null)
-                WallpaperBus.colorsChanged?.invoke()
                 syncBackground()
                 schedulePreview()
-                refreshWallpaper()
             }
         }
     content.addView(removePhoto, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -73,7 +78,9 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
 }
 
 internal fun SettingsActivity.syncBackground() {
-    val has = Background.has(this)
+    val selected = selectedProfile()
+    // The stored backdrop belongs to the active profile; a draft only has its pointer.
+    val has = selectedProfileHasPhoto(selected)
     photoInfo.text = if (has) getString(R.string.photo_used) else getString(R.string.photo_none)
     photoInfo.alpha = 0.72f
     removePhoto.isEnabled = has

@@ -10,6 +10,7 @@
     <string name="importing_photo">Importing photo…</string>
     <string name="profile_name">Profile name</string>
     <string name="profile_delete_last_toast">The last profile cannot be deleted</string>
+    <string name="profile_deleted_photo_ignored">That profile was deleted, so the photo was not saved</string>
     <string name="profile">Profile</string>
     <string name="set_wallpaper">Set wallpaper</string>
     <string name="overlay">Overlay</string>
@@ -197,4 +198,9 @@
     <string name="keys_style_needs_none">The selected style does not need an API key.</string>
     <string name="temp_unit_celsius" translatable="false">°C</string>
     <string name="temp_unit_fahrenheit" translatable="false">°F</string>
+    <string name="apply">Apply</string>
+    <string name="apply_profile_named">Apply “%1$s”</string>
+    <string name="select_profile">Select profile</string>
+    <string name="active_profile">Active: %1$s</string>
+    <string name="selected_profile_not_applied">Selected: %1$s (not applied)</string>
 </resources>

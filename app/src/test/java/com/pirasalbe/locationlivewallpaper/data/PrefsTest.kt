@@ -1,6 +1,8 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -141,10 +143,72 @@ class PrefsTest {
     }
 
     @Test
+    fun `a new profile starts from default values`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.saveFor(context, first.id, Prefs.loadFor(context, first.id).copy(earth = true, zoom = 2.4f))
+
+        val second = Prefs.createProfile(context, "Second")
+
+        assertEquals(SettingsFields.seed(), Prefs.loadFor(context, second.id))
+    }
+
+    @Test
+    fun `deleting a profile keeps a photo shared with another one`() {
+        val shared = Uri.parse("content://photos/shared.png")
+        context.contentResolver.takePersistableUriPermission(shared, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val first = Prefs.profiles(context).first()
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.setProfilePhoto(context, first.id, shared.toString())
+        Prefs.setProfilePhoto(context, second.id, shared.toString())
+
+        assertTrue(Prefs.deleteProfile(context, second.id))
+
+        assertEquals(shared.toString(), Prefs.profiles(context).first { it.id == first.id }.photoUri)
+        assertTrue(
+            "the shared photo must stay readable",
+            context.contentResolver.persistedUriPermissions.any { it.uri == shared },
+        )
+    }
+
+    @Test
+    fun `deleting the last profile that references a photo releases it`() {
+        val only = Uri.parse("content://photos/only.png")
+        context.contentResolver.takePersistableUriPermission(only, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val second = Prefs.createProfile(context, "Second")
+        Prefs.setProfilePhoto(context, second.id, only.toString())
+
+        assertTrue(Prefs.deleteProfile(context, second.id))
+
+        assertTrue(
+            "the last reference is gone",
+            context.contentResolver.persistedUriPermissions.none { it.uri == only },
+        )
+    }
+
+    @Test
     fun `deleting the active profile activates another one`() {
         val second = Prefs.createProfile(context, "Second")
         Prefs.setActiveProfile(context, second.id)
         assertTrue(Prefs.deleteProfile(context, second.id))
         assertTrue(Prefs.activeProfileId(context) != second.id)
+    }
+
+    @Test
+    fun `renaming keeps the profile's settings`() {
+        val first = Prefs.profiles(context).first()
+        Prefs.saveFor(context, first.id, Prefs.loadFor(context, first.id).copy(zoom = 2.7f))
+
+        Prefs.renameProfile(context, first.id, "New name")
+
+        val renamed = Prefs.profiles(context).first { it.name == "New name" }
+        assertEquals(first.id, renamed.id)
+        assertEquals(2.7f, Prefs.loadFor(context, renamed.id).zoom, 0.001f)
+    }
+
+    @Test
+    fun `the last profile cannot be deleted`() {
+        val only = Prefs.profiles(context).single()
+        assertFalse(Prefs.deleteProfile(context, only.id))
+        assertEquals(1, Prefs.profiles(context).size)
     }
 }

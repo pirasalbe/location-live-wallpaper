@@ -43,11 +43,13 @@ handling, and versioning, but rendered by a `WallpaperService` instead of an app
   re-sample the wallpaper palette (`onComputeColors` / `notifyColorsChanged`, Android 8.1+).
   Changing the map style, zoom, overlay, or location deliberately does **not** recolor the system.
 - **Profiles**: named configurations with their own map, overlays, weather, refresh interval and
-  background photo. Switch, create, rename, duplicate or delete them from the profile header.
+  background photo. Create, rename, duplicate or delete them from the profile header.
 - **Tasker/Locale plug-in** with two actions: apply a profile, or just refresh the location. The
   plug-in screen has a live preview (also full screen), plus a manual broadcast receiver.
-- **Bottom navigation** (Profiles, Settings, Info): the profile header has a dropdown, a
-  new-profile button and an overflow menu (rename/duplicate/delete). Per-profile tabs
+- **Bottom navigation** (Profiles, Settings, Info): the profile header has a split button
+  (Apply + profile picker), a new-profile button and an overflow menu (rename/duplicate/delete).
+  Picking a profile edits it as a draft - the preview and every control follow it, and changes
+  save into it - until Apply activates it. Per-profile tabs
   (Configure, Photo, Overlay) sit under a pinned preview with a full-screen toggle; changes save
   automatically. Settings hosts the shared options (API keys, location, backup, Tasker, debug).
 - **Debug logging** (info icon next to the tabs) with one-tap log export for troubleshooting. Warnings, errors, and the
