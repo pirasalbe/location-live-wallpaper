@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Location Live Wallpaper</string>
     <string name="tasker_plugin_name">Location Live Wallpaper</string>
@@ -24,7 +25,7 @@
     <string name="preview_of_this_profile">Preview of this profile</string>
     <string name="tasker_refresh_description">When this action runs, the wallpaper fetches a new location fix and redraws. No other settings change.</string>
     <string name="configure_autosave_note">Changes are saved automatically. Use Set wallpaper to choose this live wallpaper.</string>
-    <string name="configure_refresh_note">The wallpaper re-renders when it becomes visible and on this interval while visible. On Battery Saver, refreshes arelimited to at most once every 4 hours. Longer intervals use less battery.</string>
+    <string name="configure_refresh_note">The wallpaper re-renders when it becomes visible and on this interval while visible. On Battery Saver, refreshes are limited to at most once every 4 hours. Longer intervals use less battery.</string>
     <string name="show_clouds_weather_imagery">Show clouds / weather imagery</string>
     <string name="earth_view">Earth view</string>
     <string name="dark">Dark</string>
@@ -76,7 +77,7 @@
     <string name="photo_blend_description">The photo is drawn first, then map tiles are blended over it: light styles use multiply, dark styles use screen.Satellite imagery stays opaque. Changing the photo also refreshes the system Material You colors; changing the mapstyle does not.</string>
     <string name="remove_photo">Remove photo</string>
     <string name="choose_photo">Choose photo</string>
-    <string name="text"></string>
+    <string name="text"/>
     <string name="background_photo">Background photo</string>
     <string name="settings_location_explanation">The wallpaper needs location access to show your position. Background access lets it refresh whilethe wallpaper is visible.</string>
     <string name="location_access_granted">Location access granted.</string>
