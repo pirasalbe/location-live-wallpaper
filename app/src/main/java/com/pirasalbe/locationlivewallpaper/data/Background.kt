@@ -138,6 +138,32 @@ object Background {
         return store(context, bitmap)
     }
 
+    /**
+     * Decodes a photo pointer without storing it (unlike [import]): the caller owns
+     * the returned bitmap. Used where a profile's photo must be drawn without
+     * replacing the active profile's stored backdrop, e.g. home-screen widgets.
+     */
+    fun decode(
+        context: Context,
+        uri: Uri,
+    ): Bitmap? {
+        decodeWithImageDecoder(context, uri)?.let { decodedBitmap -> return decodedBitmap }
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
+            .onFailure { AppLog.w("Background", "Widget photo bounds failed", it) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val rawBitmap =
+            runCatching {
+                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            }.onFailure { AppLog.w("Background", "Widget photo decode failed", it) }
+                .getOrNull() ?: return null
+        return rotate(rawBitmap, exifOrientation(context, uri))
+    }
+
     private fun exifOrientation(
         context: Context,
         uri: Uri,

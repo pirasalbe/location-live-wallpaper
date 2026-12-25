@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RemoteViews are inflated by the launcher, whose theme knows no Material
+         attributes: widget layouts must stick to plain colors. -->
+    <color name="widget_placeholder_background">#EEEFF1</color>
+    <color name="widget_placeholder_text">#1F2430</color>
+</resources>
