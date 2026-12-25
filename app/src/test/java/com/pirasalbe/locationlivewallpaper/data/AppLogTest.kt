@@ -1,6 +1,7 @@
 package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -47,7 +48,7 @@ class AppLogTest {
     }
 
     @Test
-    fun `export header names the app version code and the device ABI`() {
+    fun `export header names the app version code, Android build and device ABI`() {
         @Suppress("DEPRECATION")
         val versionCode =
             context.packageManager.getPackageInfo(context.packageName, 0).versionCode
@@ -56,7 +57,17 @@ class AppLogTest {
 
         assertTrue(report.contains("App: "))
         assertTrue(report.contains("($versionCode, ${context.packageName})"))
-        assertTrue(report.contains("build "))
-        assertTrue(report.contains("ABI "))
+        assertTrue(
+            report.contains(
+                "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}, " +
+                    "build ${Build.VERSION.INCREMENTAL})",
+            ),
+        )
+        assertTrue(
+            report.contains(
+                "Device: ${Build.MANUFACTURER} ${Build.MODEL}, " +
+                    "ABI ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}",
+            ),
+        )
     }
 }
