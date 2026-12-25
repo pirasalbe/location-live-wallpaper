@@ -134,11 +134,19 @@ jobs:
         if: steps.signing.outputs.enabled != 'true'
         run: ./gradlew assembleDebug --no-daemon
 
+      # GitHub carries the APK as <applicationId>-v<versionName>.apk instead of the
+      # Gradle-default app-release.apk / app-debug.apk name.
+      - name: Rename APK for GitHub
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          cp app/build/outputs/apk/*/*.apk \
+            "$RUNNER_TEMP/release-assets/com.pirasalbe.locationlivewallpaper-v${{ steps.version.outputs.name }}.apk"
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: location-live-wallpaper-${{ github.run_number }}
-          path: app/build/outputs/apk/*/*.apk
+          path: ${{ runner.temp }}/release-assets/*.apk
           if-no-files-found: error
 
       - name: Publish release (main only)
@@ -151,4 +159,4 @@ jobs:
             ${{ steps.version.outputs.notes }}
 
             Signature: ${{ steps.signing.outputs.enabled == 'true' && 'release key' || 'debug key (no signing secrets configured)' }}.
-          files: app/build/outputs/apk/*/*.apk
+          files: ${{ runner.temp }}/release-assets/com.pirasalbe.locationlivewallpaper-v${{ steps.version.outputs.name }}.apk
