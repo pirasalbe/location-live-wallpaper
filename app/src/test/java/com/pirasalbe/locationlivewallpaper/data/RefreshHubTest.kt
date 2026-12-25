@@ -38,8 +38,8 @@ class RefreshHubTest {
         nowMillis = 1_700_000_000_000L
         fetchCount = 0
         weatherCalls = 0
-        wallpaper = FakeSurface(surfaceId = RefreshHub.WALLPAPER_SURFACE_ID)
-        widgets = FakeSurface(surfaceId = RefreshHub.WIDGET_SURFACE_ID)
+        wallpaper = FakeSurface(surfaceId = RefreshSurfaceId.WALLPAPER)
+        widgets = FakeSurface(surfaceId = RefreshSurfaceId.WIDGETS)
         scheduler = FakeScheduler()
         RefreshHub.register(wallpaper)
         RefreshHub.register(widgets)
@@ -77,7 +77,7 @@ class RefreshHubTest {
         assertEquals(1, weatherCalls)
         assertEquals(listOf(testFix), wallpaper.refreshedFixes)
         assertTrue(widgets.refreshedFixes.isEmpty())
-        assertEquals(setOf(RefreshHub.WALLPAPER_SURFACE_ID), result.refreshedSurfaceIds)
+        assertEquals(setOf(RefreshSurfaceId.WALLPAPER), result.refreshedSurfaceIds)
         assertEquals(nowMillis + 60_000L, result.nextWakeAt)
         assertEquals(nowMillis + 60_000L, scheduler.armedWakeAts.last())
     }
@@ -101,12 +101,12 @@ class RefreshHubTest {
         wallpaper.dueAt = nowMillis + 3_600_000L
         widgets.dueAt = nowMillis + 60_000L
 
-        val result = RefreshHub.tickBlocking(context, forceSurfaceIds = setOf(RefreshHub.WALLPAPER_SURFACE_ID))
+        val result = RefreshHub.tickBlocking(context, forceSurfaceIds = setOf(RefreshSurfaceId.WALLPAPER))
 
         assertEquals(1, fetchCount)
         assertEquals(listOf(testFix), wallpaper.refreshedFixes)
         assertTrue(widgets.refreshedFixes.isEmpty())
-        assertEquals(setOf(RefreshHub.WALLPAPER_SURFACE_ID), result.refreshedSurfaceIds)
+        assertEquals(setOf(RefreshSurfaceId.WALLPAPER), result.refreshedSurfaceIds)
     }
 
     @Test
@@ -160,7 +160,7 @@ class RefreshHubTest {
     }
 
     private class FakeSurface(
-        override val surfaceId: String,
+        override val surfaceId: RefreshSurfaceId,
     ) : RefreshSurface {
         var dueAt: Long? = null
         var onRefreshedHook: (() -> Unit)? = null

@@ -25,6 +25,7 @@ import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.data.RefreshScheduler
 import com.pirasalbe.locationlivewallpaper.data.RefreshSurface
+import com.pirasalbe.locationlivewallpaper.data.RefreshSurfaceId
 import com.pirasalbe.locationlivewallpaper.render.Render
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,11 +66,11 @@ class LiveWallpaperService : WallpaperService() {
 
         @Volatile private var height = 0
 
-        override val surfaceId: String = RefreshHub.WALLPAPER_SURFACE_ID
+        override val surfaceId: RefreshSurfaceId = RefreshSurfaceId.WALLPAPER
 
-        // RefreshSurface: profile-settings events are deliberately ignored here.
-        // The wallpaper redraws on forced hub ticks (activation, Tasker, the
-        // settings notify paths), exactly as it did via the old bus request.
+        // RefreshSurface: settings events redraw the frame from the last fix
+        // (no fetch, anchor untouched) when they affect the active profile;
+        // forced fresh fetches stay on hub ticks (activation, Tasker, notify paths).
 
         override fun nextDueAt(context: Context): Long? = if (visible && !destroyed) Prefs.nextRefreshAt(context) else null
 
@@ -80,6 +81,15 @@ class LiveWallpaperService : WallpaperService() {
         ) {
             Prefs.setLastRefreshAt(context, refreshAtMillis)
             renderFrame(fix)
+        }
+
+        override fun onProfileSettingsChanged(
+            context: Context,
+            profileId: String?,
+        ) {
+            if (profileId == null || profileId == Prefs.activeProfileId(context)) {
+                renderFrame(null)
+            }
         }
 
         override fun onRedraw(context: Context) {
@@ -184,7 +194,7 @@ class LiveWallpaperService : WallpaperService() {
                     if (Loc.stored(applicationContext) == null || due) {
                         RefreshHub.tick(
                             context = applicationContext,
-                            forceSurfaceIds = setOf(RefreshHub.WALLPAPER_SURFACE_ID),
+                            forceSurfaceIds = setOf(RefreshSurfaceId.WALLPAPER),
                         )
                     } else {
                         renderFrame(null)

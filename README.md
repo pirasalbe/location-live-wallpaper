@@ -77,7 +77,7 @@ for the wallpaper opens this app's settings screen.
 ## Export / import
 
 **Advanced → Export configuration** writes a JSON file with every profile and the global API keys,
- named `location-live-wallpaper-config-{yyyy-MM-dd-HHmmss}.json`:
+named `location-live-wallpaper-config-{yyyy-MM-dd-HHmmss}.json`:
 
 ```json
 {
@@ -148,11 +148,11 @@ A manual **Send Intent** action is still available for advanced use:
 
 Optional extras:
 
-| Extra | Values |
-|---|---|
-| `settings` | JSON object with profile settings, using the same field names as the configuration export (e.g. `{"style":"DARK","earth":true,"zoom":2.0}`) |
-| `photo` | `content://` or `file://` URI to import as the backdrop |
-| `clear_photo` | `true` / `false` |
+| Extra         | Values                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings`    | JSON object with profile settings, using the same field names as the configuration export (e.g. `{"style":"DARK","earth":true,"zoom":2.0}`) |
+| `photo`       | `content://` or `file://` URI to import as the backdrop                                                                                     |
+| `clear_photo` | `true` / `false`                                                                                                                            |
 
 API keys are not accepted through the intent; they stay in the app.
 
@@ -244,9 +244,6 @@ app/src/main/java/com/pirasalbe/locationlivewallpaper/
                           Widgets (SliderRow, dropdownField), EdgeToEdge, WallpaperPreview
 ```
 
-Rendering is bitmap-based, so the same `Render` code can be reused later by a Muzei artwork source or
-other hosts without touching the settings or location plumbing.
-
 ## Known limitations
 
 - Street legibility over a busy photo depends on the photo and dimming; there is no per-style contrast
@@ -260,7 +257,6 @@ other hosts without touching the settings or location plumbing.
   surface it is drawing.
 - A profile's photo is a pointer to a document on the device; if the document is deleted or its
   permission is lost, the profile keeps the last loaded backdrop and asks for a new photo.
-- A Muzei artwork source is a possible follow-up; the current repo ships the standalone wallpaper only.
 
 ## F-Droid
 

@@ -6,9 +6,9 @@ import android.content.Intent
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.Prefs
-import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.data.RefreshSchedule
 import com.pirasalbe.locationlivewallpaper.data.RefreshSurface
+import com.pirasalbe.locationlivewallpaper.data.RefreshSurfaceId
 import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 
 /**
@@ -18,7 +18,7 @@ import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
  * changes redraw bound widgets through the provider (last fix, no fetch).
  */
 object WidgetSurface : RefreshSurface {
-    override val surfaceId: String = RefreshHub.WIDGET_SURFACE_ID
+    override val surfaceId: RefreshSurfaceId = RefreshSurfaceId.WIDGETS
 
     /** Renders one due widget from the hub fix; tests substitute a recorder. */
     internal var renderWidget: (Context, Int, Fix) -> Unit =

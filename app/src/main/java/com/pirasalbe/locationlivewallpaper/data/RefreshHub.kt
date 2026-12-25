@@ -5,6 +5,12 @@ import com.pirasalbe.locationlivewallpaper.data.weather.Weather
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
+/** Identity of a refresh surface; force targets and tick results use this type. */
+enum class RefreshSurfaceId {
+    WALLPAPER,
+    WIDGETS,
+}
+
 /**
  * One refreshable thing (the wallpaper engine, all widgets): it reports when
  * it is next due, renders itself from a fetched fix, and decides for itself
@@ -12,7 +18,7 @@ import java.util.concurrent.Executors
  * tick sources directly; the hub is the only meeting point.
  */
 interface RefreshSurface {
-    val surfaceId: String
+    val surfaceId: RefreshSurfaceId
 
     /** Epoch millis of the next due refresh (0 = due now), or null when inactive. */
     fun nextDueAt(context: Context): Long?
@@ -55,9 +61,6 @@ interface RefreshScheduler {
  * surfaces exist. Surfaces and schedulers register themselves while active.
  */
 object RefreshHub {
-    const val WALLPAPER_SURFACE_ID = "wallpaper"
-    const val WIDGET_SURFACE_ID = "widgets"
-
     /** Wall clock; tests move it. */
     internal var nowMillis: () -> Long = { System.currentTimeMillis() }
 
@@ -75,7 +78,7 @@ object RefreshHub {
         }
 
     data class TickResult(
-        val refreshedSurfaceIds: Set<String>,
+        val refreshedSurfaceIds: Set<RefreshSurfaceId>,
         val nextWakeAt: Long?,
     )
 
@@ -135,7 +138,7 @@ object RefreshHub {
     /** Queues a tick on [ioExec] (callers on the main thread must not fetch inline). */
     fun tick(
         context: Context,
-        forceSurfaceIds: Set<String> = emptySet(),
+        forceSurfaceIds: Set<RefreshSurfaceId> = emptySet(),
         onCompleted: (() -> Unit)? = null,
     ) {
         val appContext = context.applicationContext
@@ -147,7 +150,7 @@ object RefreshHub {
     /** One tick on the current thread (the WorkManager worker, or the executor seam). */
     fun tickBlocking(
         context: Context,
-        forceSurfaceIds: Set<String> = emptySet(),
+        forceSurfaceIds: Set<RefreshSurfaceId> = emptySet(),
         onCompleted: (() -> Unit)? = null,
     ): TickResult =
         synchronized(tickLock) {
@@ -207,7 +210,7 @@ object RefreshHub {
 
     /** Forces a fresh wallpaper refresh (Tasker and settings notify paths). */
     fun requestWallpaperRefresh(context: Context) {
-        tick(context, forceSurfaceIds = setOf(WALLPAPER_SURFACE_ID))
+        tick(context, forceSurfaceIds = setOf(RefreshSurfaceId.WALLPAPER))
     }
 
     /** Forwards a backdrop color change to every surface. */
