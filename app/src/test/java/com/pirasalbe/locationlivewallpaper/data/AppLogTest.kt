@@ -45,4 +45,18 @@ class AppLogTest {
         AppLog.d("Test", "debug-message")
         assertTrue(AppLog.export(context).contains("debug-message"))
     }
+
+    @Test
+    fun `export header names the app version code and the device ABI`() {
+        @Suppress("DEPRECATION")
+        val versionCode =
+            context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+
+        val report = AppLog.export(context)
+
+        assertTrue(report.contains("App: "))
+        assertTrue(report.contains("($versionCode, ${context.packageName})"))
+        assertTrue(report.contains("build "))
+        assertTrue(report.contains("ABI "))
+    }
 }

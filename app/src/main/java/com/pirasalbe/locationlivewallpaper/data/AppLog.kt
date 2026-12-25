@@ -107,11 +107,20 @@ object AppLog {
 
     /** Human-readable report for export. Never includes API keys. */
     fun export(context: Context): String {
-        val version =
+        val packageInfo =
             runCatching {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull() ?: "?"
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }.getOrNull()
+        val version = packageInfo?.versionName ?: "?"
+        val versionCode =
+            packageInfo?.let { info ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+            } ?: -1
         val settings = Prefs.load(context)
         val active = Prefs.activeProfile(context)
         val header =
@@ -119,12 +128,18 @@ object AppLog {
                 appendLine("Location Live Wallpaper logs")
                 appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
                 appendLine(
-                    "App: $version (${
+                    "App: $version ($versionCode, ${
                         context.packageName
                     })",
                 )
-                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine(
+                    "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}, " +
+                        "build ${Build.VERSION.INCREMENTAL})",
+                )
+                appendLine(
+                    "Device: ${Build.MANUFACTURER} ${Build.MODEL}, " +
+                        "ABI ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}",
+                )
                 appendLine("Debug logging: ${if (debugEnabled) "on" else "off"}")
                 appendLine("Profile: ${active.name} (${active.id}) of ${Prefs.profiles(context).size}")
                 appendLine(

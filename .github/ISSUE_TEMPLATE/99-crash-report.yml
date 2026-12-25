@@ -1,0 +1,104 @@
+name: "Crash Report"
+description: "Report a crash. Attach the exported logs, which contain the previous crash."
+title: "[Crash] "
+labels: ["bug"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The app records an uncaught exception before it stops, so the crash is in the
+        exported log. To attach it:
+
+        1. Reopen the app.
+        2. Go to **Settings → Advanced → Debug → Export logs**.
+        3. Attach the downloaded file to this issue (drag it into the description
+           below, or paste the relevant excerpt).
+
+        The exported log includes the app version, Android version, device and ABI,
+        plus the settings in effect. It never contains API keys, only whether each
+        key is set. Please do not edit the log before attaching it.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description / How to reproduce
+      description: |
+        Please describe what happened and how the crash can be reproduced.
+        Include the steps you performed before the crash.
+      placeholder: |
+        1. Open the app
+        2. Navigate to ...
+        3. The app crashes
+    validations:
+      required: true
+      min_length: 10
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does this happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once / Not reproducible
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Exported log (optional)
+      description: |
+        Attach the exported log file to this issue, or paste the relevant excerpt
+        here if you cannot attach files.
+      render: text
+      placeholder: |
+        Attach location-live-wallpaper-logs.txt to this issue.
+    validations:
+      required: false
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      placeholder: "e.g. 1.1.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Distribution Channel
+      options:
+        - GitHub release
+        - F-Droid
+        - Custom
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version
+      description: Android major version and build number.
+      placeholder: "e.g. Android 15 (AP3A.241005.015)"
+    validations:
+      required: true
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device Model
+      description: Manufacturer / brand and model.
+      placeholder: "e.g. Google Pixel 9 Pro"
+    validations:
+      required: false
+
+  - type: input
+    id: cpu_abi
+    attributes:
+      label: CPU ABI
+      placeholder: "e.g. arm64-v8a"
+    validations:
+      required: false
