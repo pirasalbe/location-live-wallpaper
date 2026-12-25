@@ -77,6 +77,7 @@ import com.pirasalbe.locationlivewallpaper.ui.settings.syncLocationSection
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncSections
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncStyleMode
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
+import com.pirasalbe.locationlivewallpaper.widget.provider.WidgetRefresh
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -947,6 +948,9 @@ class SettingsActivity : AppCompatActivity() {
             Prefs.saveFor(this, profileId, settings)
             Prefs.saveGlobals(this, settings)
             loadedStamp = Prefs.stamp(this)
+            // Widgets bound to the edited profile redraw from the last fix;
+            // their refresh anchors do not move.
+            WidgetRefresh.updateWidgetsForProfile(this, profileId)
         }
         if (notifyWallpaper && changed && profileId == target.activeId) WallpaperBus.request()
     }
@@ -1184,6 +1188,7 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
                 if (result.ok) {
                     WallpaperBus.request()
+                    WidgetRefresh.updateAllWidgets(this)
                     recreate()
                 } else {
                     suppressAutoSave = false

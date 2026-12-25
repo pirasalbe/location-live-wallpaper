@@ -19,10 +19,12 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
+import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Prefs
-import com.pirasalbe.locationlivewallpaper.data.weather.Weather
 import com.pirasalbe.locationlivewallpaper.render.Render
+import com.pirasalbe.locationlivewallpaper.widget.provider.RefreshSchedule
+import com.pirasalbe.locationlivewallpaper.widget.provider.WidgetRefresh
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -32,6 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object WallpaperBus {
     @Volatile var refresh: (() -> Unit)? = null
+
+    /** Draws one frame from an already-fetched fix; the refresh runner owns fetching and anchoring. */
+    @Volatile var renderWithFix: ((Fix, Long) -> Unit)? = null
 
     /** Cheap redraw with the current data, used when background work (weather) completes. */
     @Volatile var redraw: (() -> Unit)? = null
@@ -77,8 +82,20 @@ class LiveWallpaperService : WallpaperService() {
 
         @Volatile private var height = 0
 
-        private val refreshAction: () -> Unit = { render(fresh = true) }
-        private val redrawAction: () -> Unit = { render(fresh = false) }
+        private val renderWithFixAction: (Fix, Long) -> Unit = { fix, _ -> renderFrame(fix) }
+
+        // Explicit refresh requests (Tasker, settings) force the wallpaper surface;
+        // widgets still only move on their own due times inside the runner.
+        private val refreshAction: () -> Unit = {
+            WidgetRefresh.runDueRefresh(
+                context = applicationContext,
+                includeWallpaper = true,
+                forceWallpaper = true,
+                renderWallpaperWithFix = renderWithFixAction,
+                onCompleted = { scheduleNext() },
+            )
+        }
+        private val redrawAction: () -> Unit = { renderFrame(null) }
         private val colorsAction: () -> Unit = {
             handler.post {
                 // Record the key here too, so maybeNotifyColors() does not fire a redundant second
@@ -92,10 +109,14 @@ class LiveWallpaperService : WallpaperService() {
             object : Runnable {
                 override fun run() {
                     if (!visible) return
-                    // Wall-clock due check, not "interval since last tick": the interval may have
-                    // changed (settings, Battery Saver) since this tick was armed.
-                    if (System.currentTimeMillis() >= Prefs.nextRefreshAt(applicationContext)) render(fresh = true)
-                    scheduleNext()
+                    // The runner decides which surfaces are due (wallpaper and/or
+                    // widgets share one fetch) and re-arms via onCompleted.
+                    WidgetRefresh.runDueRefresh(
+                        context = applicationContext,
+                        includeWallpaper = true,
+                        renderWallpaperWithFix = renderWithFixAction,
+                        onCompleted = { scheduleNext() },
+                    )
                 }
             }
 
@@ -107,9 +128,15 @@ class LiveWallpaperService : WallpaperService() {
             handler.removeCallbacks(periodic)
             if (!visible || destroyed) return
             val interval = Prefs.effectiveRefreshMin(applicationContext) * 60_000L
-            val due = Prefs.nextRefreshAt(applicationContext)
-            val remaining = if (due <= 0) 0L else due - System.currentTimeMillis()
-            val delay = remaining.coerceIn(1_000L, interval)
+            // Wake for the wallpaper's own due time or the earliest due widget,
+            // whichever comes first; the runner partitions who is actually due.
+            val nowMillis = System.currentTimeMillis()
+            val wakeAtMillis =
+                RefreshSchedule.nextWakeAt(
+                    dueAts = listOf(Prefs.nextRefreshAt(applicationContext)) + WidgetRefresh.widgetDueAts(applicationContext),
+                    nowMillis = nowMillis,
+                ) ?: (nowMillis + interval)
+            val delay = (wakeAtMillis - nowMillis).coerceIn(1_000L, interval)
             AppLog.d("Wallpaper", "Next refresh in ${delay / 1000}s (interval ${interval / 60_000} min)")
             handler.postDelayed(periodic, delay)
         }
@@ -123,7 +150,7 @@ class LiveWallpaperService : WallpaperService() {
                 ) {
                     if (intent.action != Intent.ACTION_CONFIGURATION_CHANGED) return
                     configDirty = true
-                    if (visible) render(fresh = false)
+                    if (visible) renderFrame(null)
                 }
             }
 
@@ -131,6 +158,7 @@ class LiveWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             lastColorsKey = Background.sourceKey(applicationContext)
             WallpaperBus.refresh = refreshAction
+            WallpaperBus.renderWithFix = renderWithFixAction
             WallpaperBus.redraw = redrawAction
             WallpaperBus.colorsChanged = colorsAction
             ContextCompat.registerReceiver(
@@ -145,6 +173,7 @@ class LiveWallpaperService : WallpaperService() {
             destroyed = true
             // Don't clobber a newer engine that was created before this one was torn down.
             if (WallpaperBus.refresh === refreshAction) WallpaperBus.refresh = null
+            if (WallpaperBus.renderWithFix === renderWithFixAction) WallpaperBus.renderWithFix = null
             if (WallpaperBus.redraw === redrawAction) WallpaperBus.redraw = null
             if (WallpaperBus.colorsChanged === colorsAction) WallpaperBus.colorsChanged = null
             runCatching { this@LiveWallpaperService.unregisterReceiver(configReceiver) }
@@ -164,7 +193,7 @@ class LiveWallpaperService : WallpaperService() {
             super.onSurfaceChanged(holder, format, surfaceWidth, surfaceHeight)
             width = surfaceWidth
             height = surfaceHeight
-            render(fresh = false)
+            renderFrame(null)
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -178,7 +207,17 @@ class LiveWallpaperService : WallpaperService() {
                         Prefs.stamp(applicationContext) != lastRenderedStamp ||
                         Loc.stored(applicationContext) == null || due
                 if (needsRender) {
-                    render(fresh = Loc.stored(applicationContext) == null || due)
+                    if (Loc.stored(applicationContext) == null || due) {
+                        WidgetRefresh.runDueRefresh(
+                            context = applicationContext,
+                            includeWallpaper = true,
+                            forceWallpaper = true,
+                            renderWallpaperWithFix = renderWithFixAction,
+                            onCompleted = { scheduleNext() },
+                        )
+                    } else {
+                        renderFrame(null)
+                    }
                 } else {
                     draw()
                 }
@@ -198,26 +237,27 @@ class LiveWallpaperService : WallpaperService() {
             draw()
         }
 
-        private fun render(fresh: Boolean) {
+        /**
+         * Draws one frame. A null [freshFix] redraws from the last stored fix;
+         * a provided fix is drawn as-is (the refresh runner fetched it, moved
+         * the anchors and already refreshed the weather).
+         */
+        private fun renderFrame(freshFix: Fix?) {
             if (destroyed || width <= 0 || height <= 0) return
             val renderGeneration = generation.incrementAndGet()
             val surfaceWidth = width
             val surfaceHeight = height
             val app = applicationContext
-            // A fresh render is the refresh itself: anchor the cadence to wall-clock time.
-            if (fresh) Prefs.setLastRefreshAt(app, System.currentTimeMillis())
             // Read the stamp before the settings: a save in between simply causes one extra redraw.
             val stamp = Prefs.stamp(app)
             val settings = Prefs.load(app)
             lastRenderedStamp = stamp
             // The interval may have changed with these settings (profile switch, slider,
-            // Battery Saver): re-arm the next tick from the unchanged anchor.
+            // Battery Saver): re-arm the next tick from the unchanged anchors.
             scheduleNext()
             worker.execute {
                 if (destroyed || renderGeneration != generation.get()) return@execute
-                val fix = Loc.get(app, fresh) ?: Loc.stored(app) ?: Loc.sample()
-                // Weather follows the location refresh, not every redraw (style, profile, colors).
-                if (fresh) Weather.maybeRefresh(app, fix)
+                val fix = freshFix ?: Loc.get(app, false) ?: Loc.stored(app) ?: Loc.sample()
                 val bitmap =
                     runCatching { Render.drawWallpaper(app, settings, fix, surfaceWidth, surfaceHeight) }
                         .onFailure { AppLog.e("Wallpaper", "Render failed (${surfaceWidth}x$surfaceHeight)", it) }

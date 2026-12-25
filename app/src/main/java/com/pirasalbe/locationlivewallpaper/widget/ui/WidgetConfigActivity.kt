@@ -15,6 +15,7 @@ import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 import com.pirasalbe.locationlivewallpaper.widget.provider.MapWidgetProvider
+import com.pirasalbe.locationlivewallpaper.widget.provider.WidgetRefresh
 import com.google.android.material.R as M
 
 /**
@@ -82,6 +83,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(appWidgetId))
                 },
             )
+            WidgetRefresh.scheduleNext(this)
             setResult(
                 RESULT_OK,
                 Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),

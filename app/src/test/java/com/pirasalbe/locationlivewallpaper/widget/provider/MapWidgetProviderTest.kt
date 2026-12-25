@@ -102,6 +102,22 @@ class MapWidgetProviderTest {
     }
 
     @Test
+    fun `onAppWidgetOptionsChanged does not move the widget refresh anchor`() {
+        bindWidget(appWidgetId = 11, profileId = "default")
+        setWidgetOptions(appWidgetId = 11)
+        store.setLastRefreshAt(appWidgetId = 11, timeMillis = 123_456L)
+
+        provider.onAppWidgetOptionsChanged(
+            context,
+            manager,
+            11,
+            widgetOptionsBundle(200, 400, 120, 240),
+        )
+
+        assertEquals(123_456L, store.lastRefreshAtFor(appWidgetId = 11))
+    }
+
+    @Test
     fun `a widget bound to a deleted profile shows the placeholder and keeps its binding`() {
         bindWidget(appWidgetId = 11, profileId = "missing-profile")
         setWidgetOptions(appWidgetId = 11)

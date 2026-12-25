@@ -7,6 +7,7 @@ import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,6 +125,17 @@ class WeatherMaybeRefreshTest {
         Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = true))
         Weather.maybeRefresh(context, fix)
         assertEquals(1, fetches)
+    }
+
+    @Test
+    fun `an external surface allows a refresh while the override stays off`() {
+        Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = false))
+        cacheReading(2 * 60 * 60_000L)
+
+        Weather.maybeRefresh(context, fix, allowWithoutWallpaper = true)
+
+        assertEquals(1, fetches)
+        assertFalse(Prefs.load(context).refreshWithoutWallpaper)
     }
 
     @Test

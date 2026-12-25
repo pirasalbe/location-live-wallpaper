@@ -98,12 +98,13 @@ object Weather {
         context: Context,
         fix: Fix,
         force: Boolean = false,
+        allowWithoutWallpaper: Boolean = false,
     ) {
         val settings = Prefs.load(context)
         if (!settings.weatherEnabled) return
         // Same rule as the location refresh: nothing to update when the wallpaper isn't applied,
-        // unless the lock-screen-only override is enabled.
-        if (!LiveWallpaperService.isSet(context) && !settings.refreshWithoutWallpaper) return
+        // unless the lock-screen-only override is enabled or a widget surface is present.
+        if (!LiveWallpaperService.isSet(context) && !settings.refreshWithoutWallpaper && !allowWithoutWallpaper) return
         val keys = WeatherKeys(settings.openWeatherKey, settings.googleWeatherKey)
         if (!weatherSource(settings.weatherProvider).hasKey(keys)) return
         val cached = cached(context)
