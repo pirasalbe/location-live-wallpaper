@@ -234,10 +234,17 @@ object Prefs {
      * Refresh interval actually used: Battery Saver caps it at once every 4 hours, while a
      * profile that already refreshes less often keeps its own longer interval.
      */
-    fun effectiveRefreshMin(context: Context): Int {
-        val configured = load(context).refreshMin
-        return if (isBatterySaver(context)) maxOf(configured, BATTERY_SAVER_REFRESH_MIN) else configured
-    }
+    fun effectiveRefreshMin(context: Context): Int =
+        effectiveRefreshMin(
+            refreshMin = load(context).refreshMin,
+            batterySaver = isBatterySaver(context),
+        )
+
+    /** [refreshMin] as actually used: Battery Saver lifts it to the 4 h cap. */
+    fun effectiveRefreshMin(
+        refreshMin: Int,
+        batterySaver: Boolean,
+    ): Int = if (batterySaver) maxOf(refreshMin, BATTERY_SAVER_REFRESH_MIN) else refreshMin
 
     fun isBatterySaver(context: Context): Boolean =
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
