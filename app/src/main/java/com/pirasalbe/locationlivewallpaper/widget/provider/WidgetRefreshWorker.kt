@@ -3,23 +3,18 @@ package com.pirasalbe.locationlivewallpaper.widget.provider
 import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 
 /**
- * WorkManager entry point for widget refreshes while the wallpaper engine is
- * not ticking. The wallpaper frame joins the pass only when a live engine has
- * registered its render-with-fix callback; otherwise only due widgets render.
+ * WorkManager entry point for refreshes due while no in-process tick source
+ * is running. Knows nothing about surfaces: the hub decides who is due.
  */
 class WidgetRefreshWorker(
     appContext: Context,
     workerParams: WorkerParameters,
 ) : Worker(appContext, workerParams) {
     override fun doWork(): Result {
-        WidgetRefresh.runDueRefreshBlocking(
-            context = applicationContext,
-            includeWallpaper = WallpaperBus.renderWithFix != null,
-            renderWallpaperWithFix = WallpaperBus.renderWithFix,
-        )
+        RefreshHub.tickBlocking(applicationContext)
         return Result.success()
     }
 }

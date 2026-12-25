@@ -13,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Net
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
+import com.pirasalbe.locationlivewallpaper.data.RefreshScheduler
 import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,6 +62,8 @@ class MapWidgetProviderTest {
     @After
     fun tearDown() {
         Net.download = previousDownload
+        RefreshHub.unregister(WidgetSurface)
+        RefreshHub.unregisterScheduler(context, WorkManagerRefreshScheduler)
     }
 
     @Test
@@ -167,23 +171,37 @@ class MapWidgetProviderTest {
     }
 
     @Test
-    fun `onDisabled clears the refresh schedule`() {
-        var scheduleCancelled = false
-        provider.cancelRefreshSchedule = { scheduleCancelled = true }
+    fun `onEnabled registers the widget surface and arms schedulers`() {
+        val scheduler = RecordingScheduler()
+        RefreshHub.registerScheduler(scheduler)
+        try {
+            store.bind(appWidgetId = 11, profileId = "default")
 
-        provider.onDisabled(context)
+            provider.onEnabled(context)
 
-        assertTrue(scheduleCancelled)
+            assertTrue(scheduler.armedWakeAts.last() != null)
+            assertTrue(RefreshHub.nextWakeAt(context) != null)
+        } finally {
+            provider.onDisabled(context)
+            RefreshHub.unregisterScheduler(context, scheduler)
+        }
     }
 
     @Test
-    fun `onEnabled arms the refresh schedule`() {
-        var scheduleArmed = false
-        provider.scheduleRefresh = { scheduleArmed = true }
+    fun `onDisabled unregisters the widget surface and disarms schedulers`() {
+        val scheduler = RecordingScheduler()
+        RefreshHub.registerScheduler(scheduler)
+        try {
+            store.bind(appWidgetId = 11, profileId = "default")
+            provider.onEnabled(context)
 
-        provider.onEnabled(context)
+            provider.onDisabled(context)
 
-        assertTrue(scheduleArmed)
+            assertEquals(null, scheduler.armedWakeAts.last())
+            assertEquals(null, RefreshHub.nextWakeAt(context))
+        } finally {
+            RefreshHub.unregisterScheduler(context, scheduler)
+        }
     }
 
     private fun bindWidget(
@@ -230,5 +248,16 @@ class MapWidgetProviderTest {
     private fun renderedBitmap(appWidgetId: Int): Bitmap {
         val imageView = widgetImageView(appWidgetId)
         return (imageView.drawable as BitmapDrawable).bitmap
+    }
+}
+
+private class RecordingScheduler : RefreshScheduler {
+    val armedWakeAts = mutableListOf<Long?>()
+
+    override fun arm(
+        context: Context,
+        wakeAtMillis: Long?,
+    ) {
+        armedWakeAts.add(wakeAtMillis)
     }
 }

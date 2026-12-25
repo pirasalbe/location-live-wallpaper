@@ -7,7 +7,6 @@ import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.WeatherProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,9 +42,9 @@ class WeatherMaybeRefreshTest {
             fetches++
             result
         }
-        // Weather on, lock-screen override on (no wallpaper in tests), Open-Meteo needs no key.
+        // Weather on, Open-Meteo needs no key. Whether a surface exists to
+        // refresh for is the caller's decision, not Weather's.
         Prefs.save(context, Prefs.load(context).copy(weatherEnabled = true))
-        Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = true))
     }
 
     @After
@@ -113,29 +112,6 @@ class WeatherMaybeRefreshTest {
         cacheReading(2 * 60 * 60_000L)
         Weather.maybeRefresh(context, fix)
         assertEquals(0, fetches)
-    }
-
-    @Test
-    fun `no wallpaper means no refresh unless the override is on`() {
-        Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = false))
-        cacheReading(2 * 60 * 60_000L)
-        Weather.maybeRefresh(context, fix)
-        assertEquals(0, fetches)
-
-        Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = true))
-        Weather.maybeRefresh(context, fix)
-        assertEquals(1, fetches)
-    }
-
-    @Test
-    fun `an external surface allows a refresh while the override stays off`() {
-        Prefs.saveGlobals(context, Prefs.load(context).copy(refreshWithoutWallpaper = false))
-        cacheReading(2 * 60 * 60_000L)
-
-        Weather.maybeRefresh(context, fix, allowWithoutWallpaper = true)
-
-        assertEquals(1, fetches)
-        assertFalse(Prefs.load(context).refreshWithoutWallpaper)
     }
 
     @Test

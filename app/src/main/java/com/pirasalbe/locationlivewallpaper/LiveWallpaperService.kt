@@ -22,29 +22,12 @@ import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
+import com.pirasalbe.locationlivewallpaper.data.RefreshScheduler
+import com.pirasalbe.locationlivewallpaper.data.RefreshSurface
 import com.pirasalbe.locationlivewallpaper.render.Render
-import com.pirasalbe.locationlivewallpaper.widget.provider.RefreshSchedule
-import com.pirasalbe.locationlivewallpaper.widget.provider.WidgetRefresh
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-
-/**
- * Lets the settings screen and Tasker ask the live engine to re-render without restarting it.
- * The wallpaper service runs in this app's process, so a plain reference is enough.
- */
-object WallpaperBus {
-    @Volatile var refresh: (() -> Unit)? = null
-
-    /** Draws one frame from an already-fetched fix; the refresh runner owns fetching and anchoring. */
-    @Volatile var renderWithFix: ((Fix, Long) -> Unit)? = null
-
-    /** Cheap redraw with the current data, used when background work (weather) completes. */
-    @Volatile var redraw: (() -> Unit)? = null
-
-    @Volatile var colorsChanged: (() -> Unit)? = null
-
-    fun request() = refresh?.invoke()
-}
 
 class LiveWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = RenderEngine()
@@ -60,7 +43,7 @@ class LiveWallpaperService : WallpaperService() {
             }
     }
 
-    inner class RenderEngine : Engine() {
+    inner class RenderEngine : Engine(), RefreshSurface, RefreshScheduler {
         private val handler = Handler(Looper.getMainLooper())
         private val worker = Executors.newSingleThreadExecutor()
         private val generation = AtomicInteger()
@@ -82,21 +65,28 @@ class LiveWallpaperService : WallpaperService() {
 
         @Volatile private var height = 0
 
-        private val renderWithFixAction: (Fix, Long) -> Unit = { fix, _ -> renderFrame(fix) }
+        override val surfaceId: String = RefreshHub.WALLPAPER_SURFACE_ID
 
-        // Explicit refresh requests (Tasker, settings) force the wallpaper surface;
-        // widgets still only move on their own due times inside the runner.
-        private val refreshAction: () -> Unit = {
-            WidgetRefresh.runDueRefresh(
-                context = applicationContext,
-                includeWallpaper = true,
-                forceWallpaper = true,
-                renderWallpaperWithFix = renderWithFixAction,
-                onCompleted = { scheduleNext() },
-            )
+        // RefreshSurface: profile-settings events are deliberately ignored here.
+        // The wallpaper redraws on forced hub ticks (activation, Tasker, the
+        // settings notify paths), exactly as it did via the old bus request.
+
+        override fun nextDueAt(context: Context): Long? = if (visible && !destroyed) Prefs.nextRefreshAt(context) else null
+
+        override fun onRefreshed(
+            context: Context,
+            fix: Fix,
+            refreshAtMillis: Long,
+        ) {
+            Prefs.setLastRefreshAt(context, refreshAtMillis)
+            renderFrame(fix)
         }
-        private val redrawAction: () -> Unit = { renderFrame(null) }
-        private val colorsAction: () -> Unit = {
+
+        override fun onRedraw(context: Context) {
+            renderFrame(null)
+        }
+
+        override fun onColorsChanged(context: Context) {
             handler.post {
                 // Record the key here too, so maybeNotifyColors() does not fire a redundant second
                 // recompute after the next frame renders.
@@ -105,40 +95,29 @@ class LiveWallpaperService : WallpaperService() {
             }
         }
 
+        override fun arm(
+            context: Context,
+            wakeAtMillis: Long?,
+        ) {
+            handler.removeCallbacks(periodic)
+            if (!visible || destroyed || wakeAtMillis == null) return
+            val interval = Prefs.effectiveRefreshMin(context) * 60_000L
+            val delay = (wakeAtMillis - System.currentTimeMillis()).coerceIn(1_000L, interval)
+            AppLog.d("Wallpaper", "Next refresh in ${delay / 1000}s (interval ${interval / 60_000} min)")
+            handler.postDelayed(periodic, delay)
+        }
+
         private val periodic =
             object : Runnable {
                 override fun run() {
                     if (!visible) return
-                    // The runner decides which surfaces are due (wallpaper and/or
-                    // widgets share one fetch) and re-arms via onCompleted.
-                    WidgetRefresh.runDueRefresh(
-                        context = applicationContext,
-                        includeWallpaper = true,
-                        renderWallpaperWithFix = renderWithFixAction,
-                        onCompleted = { scheduleNext() },
-                    )
+                    RefreshHub.tick(applicationContext)
                 }
             }
 
-        /**
-         * Arms the next tick at the wall-clock due time. The countdown is derived from the last
-         * refresh time, so screen off/on never restarts it and sleep time counts.
-         */
+        /** Re-arms every hub scheduler (this engine's handler and WorkManager). */
         private fun scheduleNext() {
-            handler.removeCallbacks(periodic)
-            if (!visible || destroyed) return
-            val interval = Prefs.effectiveRefreshMin(applicationContext) * 60_000L
-            // Wake for the wallpaper's own due time or the earliest due widget,
-            // whichever comes first; the runner partitions who is actually due.
-            val nowMillis = System.currentTimeMillis()
-            val wakeAtMillis =
-                RefreshSchedule.nextWakeAt(
-                    dueAts = listOf(Prefs.nextRefreshAt(applicationContext)) + WidgetRefresh.widgetDueAts(applicationContext),
-                    nowMillis = nowMillis,
-                ) ?: (nowMillis + interval)
-            val delay = (wakeAtMillis - nowMillis).coerceIn(1_000L, interval)
-            AppLog.d("Wallpaper", "Next refresh in ${delay / 1000}s (interval ${interval / 60_000} min)")
-            handler.postDelayed(periodic, delay)
+            RefreshHub.schedule(applicationContext)
         }
 
         /** Dark-mode / locale changes don't necessarily resize the surface, so listen for them. */
@@ -157,10 +136,8 @@ class LiveWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             lastColorsKey = Background.sourceKey(applicationContext)
-            WallpaperBus.refresh = refreshAction
-            WallpaperBus.renderWithFix = renderWithFixAction
-            WallpaperBus.redraw = redrawAction
-            WallpaperBus.colorsChanged = colorsAction
+            RefreshHub.register(this)
+            RefreshHub.registerScheduler(this)
             ContextCompat.registerReceiver(
                 this@LiveWallpaperService,
                 configReceiver,
@@ -171,11 +148,8 @@ class LiveWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             destroyed = true
-            // Don't clobber a newer engine that was created before this one was torn down.
-            if (WallpaperBus.refresh === refreshAction) WallpaperBus.refresh = null
-            if (WallpaperBus.renderWithFix === renderWithFixAction) WallpaperBus.renderWithFix = null
-            if (WallpaperBus.redraw === redrawAction) WallpaperBus.redraw = null
-            if (WallpaperBus.colorsChanged === colorsAction) WallpaperBus.colorsChanged = null
+            RefreshHub.unregister(this)
+            RefreshHub.unregisterScheduler(applicationContext, this)
             runCatching { this@LiveWallpaperService.unregisterReceiver(configReceiver) }
             handler.removeCallbacksAndMessages(null)
             worker.shutdownNow()
@@ -208,12 +182,9 @@ class LiveWallpaperService : WallpaperService() {
                         Loc.stored(applicationContext) == null || due
                 if (needsRender) {
                     if (Loc.stored(applicationContext) == null || due) {
-                        WidgetRefresh.runDueRefresh(
+                        RefreshHub.tick(
                             context = applicationContext,
-                            includeWallpaper = true,
-                            forceWallpaper = true,
-                            renderWallpaperWithFix = renderWithFixAction,
-                            onCompleted = { scheduleNext() },
+                            forceSurfaceIds = setOf(RefreshHub.WALLPAPER_SURFACE_ID),
                         )
                     } else {
                         renderFrame(null)

@@ -4,10 +4,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.google.android.material.button.MaterialButton
 import com.pirasalbe.locationlivewallpaper.R
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.ui.SettingsActivity
 import com.pirasalbe.locationlivewallpaper.ui.widgets.SliderRow
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
@@ -39,7 +39,7 @@ internal fun SettingsActivity.buildPhotoPage(): ScrollView {
                 if (profileId == target.activeId) {
                     // Only the active profile owns the stored backdrop.
                     Background.clear(this@buildPhotoPage)
-                    WallpaperBus.colorsChanged?.invoke()
+                    RefreshHub.colorsChanged(this@buildPhotoPage)
                     refreshWallpaper()
                 }
                 // The preview shows the selected profile: drop its photo now.

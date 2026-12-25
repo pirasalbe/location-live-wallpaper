@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget.provider
+package com.pirasalbe.locationlivewallpaper.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

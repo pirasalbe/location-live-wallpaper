@@ -1,8 +1,6 @@
 package com.pirasalbe.locationlivewallpaper.data.weather
 
 import android.content.Context
-import com.pirasalbe.locationlivewallpaper.LiveWallpaperService
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.Prefs
@@ -93,18 +91,20 @@ object Weather {
             abs(cached.lat - fix.lat) < MAX_DISTANCE_DEG && abs(cached.lon - fix.lon) < MAX_DISTANCE_DEG
     }
 
-    /** Starts a background fetch when the cache is old or the location moved. Never blocks. */
+    /**
+     * Starts a background fetch when the cache is old or the location moved. Never blocks.
+     * Deciding whether a surface exists to refresh for is the caller's job (the
+     * refresh hub only calls this after a fetch for a due surface); [onUpdated]
+     * runs on the fetch thread after a successful store, for redraws.
+     */
     fun maybeRefresh(
         context: Context,
         fix: Fix,
         force: Boolean = false,
-        allowWithoutWallpaper: Boolean = false,
+        onUpdated: () -> Unit = {},
     ) {
         val settings = Prefs.load(context)
         if (!settings.weatherEnabled) return
-        // Same rule as the location refresh: nothing to update when the wallpaper isn't applied,
-        // unless the lock-screen-only override is enabled or a widget surface is present.
-        if (!LiveWallpaperService.isSet(context) && !settings.refreshWithoutWallpaper && !allowWithoutWallpaper) return
         val keys = WeatherKeys(settings.openWeatherKey, settings.googleWeatherKey)
         if (!weatherSource(settings.weatherProvider).hasKey(keys)) return
         val cached = cached(context)
@@ -129,7 +129,7 @@ object Weather {
                         .apply()
                     AppLog.d("Weather", "Updated: ${data.tempC}°C ${data.condition}")
                     // Redraw with the cached value; this does not fetch the location again.
-                    WallpaperBus.redraw?.invoke()
+                    onUpdated()
                 } else {
                     lastFailure = clock()
                 }

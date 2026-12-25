@@ -6,10 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.pirasalbe.locationlivewallpaper.LiveWallpaperService
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.Profiles
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import org.json.JSONObject
 
 /** Constants from the Locale/Tasker plug-in API. */
@@ -55,10 +55,10 @@ data class TaskerConfig(
             // Activation loads the profile's photo and asks the wallpaper to redraw.
             if (!Profiles.activate(context, id)) {
                 Log.w("TaskerPlugin", "Unknown profile $id")
-                WallpaperBus.request()
+                RefreshHub.requestWallpaperRefresh(context)
             }
         } else {
-            WallpaperBus.request()
+            RefreshHub.requestWallpaperRefresh(context)
         }
     }
 

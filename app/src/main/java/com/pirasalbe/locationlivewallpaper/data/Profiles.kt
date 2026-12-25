@@ -2,7 +2,6 @@ package com.pirasalbe.locationlivewallpaper.data
 
 import android.content.Context
 import android.net.Uri
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 
 /** Switches between saved profiles and keeps the wallpaper's backdrop in sync. */
 object Profiles {
@@ -42,10 +41,10 @@ object Profiles {
             AppLog.d("Profiles", "activate: no photo, clearing backdrop")
             Background.clear(context)
         }
-        WallpaperBus.colorsChanged?.invoke()
+        RefreshHub.colorsChanged(context)
         // A profile switch only changes how the wallpaper looks: redraw with the current fix
         // instead of forcing a location refresh, and keep the refresh anchor untouched.
-        WallpaperBus.redraw?.invoke()
+        RefreshHub.redraw(context)
         return true
     }
 }

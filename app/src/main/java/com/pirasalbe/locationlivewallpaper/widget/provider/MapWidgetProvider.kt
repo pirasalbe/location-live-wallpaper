@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.os.Bundle
 import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -17,12 +18,6 @@ import java.util.concurrent.Executors
 class MapWidgetProvider : AppWidgetProvider() {
     /** Background rendering work; tests swap in a direct executor. */
     internal var ioExec: Executor = Executors.newSingleThreadExecutor()
-
-    /** Arms the refresh schedule when the first widget appears; tests substitute a probe. */
-    internal var scheduleRefresh: (Context) -> Unit = { context -> WidgetRefresh.scheduleNext(context) }
-
-    /** Cancels the refresh schedule when the last widget is removed; tests substitute a probe. */
-    internal var cancelRefreshSchedule: (Context) -> Unit = { context -> WidgetRefresh.cancelSchedule(context) }
 
     override fun onUpdate(
         context: Context,
@@ -50,11 +45,15 @@ class MapWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context) {
-        scheduleRefresh(context)
+        RefreshHub.register(WidgetSurface)
+        RefreshHub.registerScheduler(WorkManagerRefreshScheduler)
+        RefreshHub.schedule(context)
     }
 
     override fun onDisabled(context: Context) {
-        cancelRefreshSchedule(context)
+        RefreshHub.unregister(WidgetSurface)
+        RefreshHub.unregisterScheduler(context, WorkManagerRefreshScheduler)
+        RefreshHub.schedule(context)
     }
 
     private fun updateWidget(

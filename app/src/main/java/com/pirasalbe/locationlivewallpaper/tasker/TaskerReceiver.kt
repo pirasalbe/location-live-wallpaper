@@ -4,10 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.data.SettingsFields
 import org.json.JSONObject
 
@@ -71,9 +71,9 @@ class TaskerReceiver : BroadcastReceiver() {
         }
 
         Prefs.save(context, settings)
-        WallpaperBus.request()
+        RefreshHub.requestWallpaperRefresh(context)
         // Only re-sample Material You when the backdrop actually changed.
-        if (Background.sourceKey(context) != photoBefore) WallpaperBus.colorsChanged?.invoke()
+        if (Background.sourceKey(context) != photoBefore) RefreshHub.colorsChanged(context)
     }
 
     /** Reads a boolean extra sent either as a boolean or as the strings "true"/"1". */

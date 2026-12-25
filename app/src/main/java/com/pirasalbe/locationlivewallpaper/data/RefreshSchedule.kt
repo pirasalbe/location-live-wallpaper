@@ -1,6 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget.provider
-
-import com.pirasalbe.locationlivewallpaper.data.Prefs
+package com.pirasalbe.locationlivewallpaper.data
 
 /**
  * When surfaces are due, in plain interval terms. Every surface (the wallpaper

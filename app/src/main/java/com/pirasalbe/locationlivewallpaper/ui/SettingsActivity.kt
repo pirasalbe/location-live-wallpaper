@@ -48,7 +48,6 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.pirasalbe.locationlivewallpaper.LiveWallpaperService
 import com.pirasalbe.locationlivewallpaper.R
-import com.pirasalbe.locationlivewallpaper.WallpaperBus
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
 import com.pirasalbe.locationlivewallpaper.data.ConfigIO
@@ -60,6 +59,7 @@ import com.pirasalbe.locationlivewallpaper.data.OverlayPosition
 import com.pirasalbe.locationlivewallpaper.data.OverlayStyle
 import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.data.Profiles
+import com.pirasalbe.locationlivewallpaper.data.RefreshHub
 import com.pirasalbe.locationlivewallpaper.data.Settings
 import com.pirasalbe.locationlivewallpaper.data.StyleSelection
 import com.pirasalbe.locationlivewallpaper.data.TempUnit
@@ -77,7 +77,6 @@ import com.pirasalbe.locationlivewallpaper.ui.settings.syncLocationSection
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncSections
 import com.pirasalbe.locationlivewallpaper.ui.settings.syncStyleMode
 import com.pirasalbe.locationlivewallpaper.ui.widgets.dp
-import com.pirasalbe.locationlivewallpaper.widget.provider.WidgetRefresh
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -893,7 +892,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     internal fun refreshWallpaper() {
-        WallpaperBus.request()
+        RefreshHub.requestWallpaperRefresh(this)
         schedulePreview()
     }
 
@@ -950,9 +949,9 @@ class SettingsActivity : AppCompatActivity() {
             loadedStamp = Prefs.stamp(this)
             // Widgets bound to the edited profile redraw from the last fix;
             // their refresh anchors do not move.
-            WidgetRefresh.updateWidgetsForProfile(this, profileId)
+            RefreshHub.profileSettingsChanged(this, profileId)
         }
-        if (notifyWallpaper && changed && profileId == target.activeId) WallpaperBus.request()
+        if (notifyWallpaper && changed && profileId == target.activeId) RefreshHub.requestWallpaperRefresh(this)
     }
 
     private fun updatePreviewLabel() {
@@ -1120,7 +1119,7 @@ class SettingsActivity : AppCompatActivity() {
                     previewBackdrop = decodePreview(uri)
                     previewOwnsStoredPhoto = true
                     Prefs.setTaskerPhoto(applicationContext, null)
-                    WallpaperBus.colorsChanged?.invoke()
+                    RefreshHub.colorsChanged(this)
                     refreshWallpaper()
                 }
             }
@@ -1187,8 +1186,8 @@ class SettingsActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@post
                 Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
                 if (result.ok) {
-                    WallpaperBus.request()
-                    WidgetRefresh.updateAllWidgets(this)
+                    RefreshHub.requestWallpaperRefresh(this)
+                    RefreshHub.profileSettingsChanged(this, null)
                     recreate()
                 } else {
                     suppressAutoSave = false

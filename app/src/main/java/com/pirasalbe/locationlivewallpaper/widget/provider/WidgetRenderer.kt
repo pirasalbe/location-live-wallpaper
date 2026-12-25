@@ -10,6 +10,7 @@ import android.widget.RemoteViews
 import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.AppLog
 import com.pirasalbe.locationlivewallpaper.data.Background
+import com.pirasalbe.locationlivewallpaper.data.Fix
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.OverlayDetails
 import com.pirasalbe.locationlivewallpaper.data.Prefs
@@ -27,6 +28,7 @@ object WidgetRenderer {
     fun remoteViewsFor(
         context: Context,
         appWidgetId: Int,
+        fixOverride: Fix? = null,
     ): RemoteViews {
         val store = WidgetStore(context)
         val profileId = store.profileIdFor(appWidgetId)
@@ -52,7 +54,7 @@ object WidgetRenderer {
             } else {
                 boundSettings.copy(overlayDetails = OverlayDetails.NEVER)
             }
-        val fix = Loc.stored(context) ?: Loc.sample()
+        val fix = fixOverride ?: Loc.stored(context) ?: Loc.sample()
         val decodedBackdrop = backdropFor(context, profile.id, profile.photoUri)
         val bitmap =
             Render.draw(
