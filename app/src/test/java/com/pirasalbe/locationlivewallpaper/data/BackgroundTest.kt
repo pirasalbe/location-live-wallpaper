@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -40,6 +42,22 @@ class BackgroundTest {
 
         Background.clear(context)
         assertFalse(Background.has(context))
+    }
+
+    @Test
+    fun `decode reads a photo without storing it`() {
+        val bitmap = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawColor(Color.RED)
+        val photo = File(context.cacheDir, "decode-photo.png")
+        FileOutputStream(photo).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val decodedBitmap = Background.decode(context, Uri.fromFile(photo))
+
+        assertNotNull(decodedBitmap)
+        assertEquals(40, decodedBitmap?.width)
+        assertEquals(20, decodedBitmap?.height)
+        assertFalse(Background.has(context))
+        decodedBitmap?.recycle()
     }
 
     @Test

@@ -119,6 +119,26 @@ class MapWidgetProviderTest {
     }
 
     @Test
+    fun `a widget with no binding shows the placeholder`() {
+        shadowManager.bindAppWidgetId(
+            11,
+            ComponentName(context, MapWidgetProvider::class.java),
+        )
+        setWidgetOptions(appWidgetId = 11)
+
+        provider.onUpdate(context, manager, intArrayOf(11))
+
+        val widgetView: View = shadowManager.getViewFor(11)
+        val placeholderText =
+            widgetView.findViewById<TextView>(R.id.widget_placeholder_text)
+        assertEquals(
+            context.getString(R.string.widget_profile_deleted),
+            placeholderText.text.toString(),
+        )
+        assertNull(store.profileIdFor(appWidgetId = 11))
+    }
+
+    @Test
     fun `onDeleted removes only the deleted widget bindings`() {
         bindWidget(appWidgetId = 11, profileId = "default")
         bindWidget(appWidgetId = 12, profileId = "default")

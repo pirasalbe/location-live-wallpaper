@@ -103,65 +103,55 @@ object Background {
         val mime = runCatching { resolver.getType(uri) }.getOrNull()
         AppLog.d("Background", "import: uri=$uri mime=${mime ?: "unknown"}")
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        runCatching { resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
-            .onFailure { AppLog.w("Background", "Could not read image bounds", it) }
-        AppLog.d("Background", "import: bounds=${bounds.outWidth}x${bounds.outHeight}")
-
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            // Some formats/providers cannot be probed with BitmapFactory. ImageDecoder (API 28+)
-            // handles more cases (HEIF, some document providers), so try it before giving up.
-            val fallback = decodeWithImageDecoder(context, uri)
-            if (fallback == null) {
-                AppLog.w("Background", "Unreadable image (${mime ?: "unknown type"})")
+        val bitmap =
+            decodeBitmap(context, uri) ?: run {
+                AppLog.w("Background", "Could not decode image (${mime ?: "unknown type"})")
                 return false
             }
-            return store(context, fallback)
-        }
-
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        var rawBitmap =
-            runCatching {
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            }.onFailure { AppLog.w("Background", "BitmapFactory decode failed", it) }.getOrNull()
-        val decodedByImageDecoder = rawBitmap == null
-        if (rawBitmap == null) rawBitmap = decodeWithImageDecoder(context, uri)
-        if (rawBitmap == null) {
-            AppLog.w("Background", "Could not decode image (${mime ?: "unknown type"})")
-            return false
-        }
-
-        // ImageDecoder already applies EXIF orientation; BitmapFactory does not.
-        val bitmap = if (decodedByImageDecoder) rawBitmap else rotate(rawBitmap, exifOrientation(context, uri))
         return store(context, bitmap)
     }
 
     /**
      * Decodes a photo pointer without storing it (unlike [import]): the caller owns
-     * the returned bitmap. Used where a profile's photo must be drawn without
-     * replacing the active profile's stored backdrop, e.g. home-screen widgets.
+     * the returned bitmap. Useful where a profile's photo must be drawn without
+     * replacing the stored backdrop.
      */
     fun decode(
         context: Context,
         uri: Uri,
     ): Bitmap? {
-        decodeWithImageDecoder(context, uri)?.let { decodedBitmap -> return decodedBitmap }
+        return decodeBitmap(context, uri)
+    }
+
+    private fun decodeBitmap(
+        context: Context,
+        uri: Uri,
+    ): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         runCatching { resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } }
-            .onFailure { AppLog.w("Background", "Widget photo bounds failed", it) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            .onFailure { AppLog.w("Background", "Could not read image bounds", it) }
+        AppLog.d("Background", "decode: bounds=${bounds.outWidth}x${bounds.outHeight}")
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            // Some formats/providers cannot be probed with BitmapFactory. ImageDecoder (API 28+)
+            // handles more cases (HEIF, some document providers), so try it before giving up.
+            return decodeWithImageDecoder(context, uri)
+        }
+
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val rawBitmap =
+        var rawBitmap =
             runCatching {
                 resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            }.onFailure { AppLog.w("Background", "Widget photo decode failed", it) }
-                .getOrNull() ?: return null
-        return rotate(rawBitmap, exifOrientation(context, uri))
+            }.onFailure { AppLog.w("Background", "BitmapFactory decode failed", it) }.getOrNull()
+        val decodedByImageDecoder = rawBitmap == null
+        if (rawBitmap == null) rawBitmap = decodeWithImageDecoder(context, uri)
+        if (rawBitmap == null) return null
+
+        // ImageDecoder already applies EXIF orientation; BitmapFactory does not.
+        return if (decodedByImageDecoder) rawBitmap else rotate(rawBitmap, exifOrientation(context, uri))
     }
 
     private fun exifOrientation(
