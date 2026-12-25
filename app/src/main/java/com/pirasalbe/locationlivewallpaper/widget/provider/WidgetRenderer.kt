@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget
+package com.pirasalbe.locationlivewallpaper.widget.provider
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -14,6 +14,8 @@ import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.OverlayDetails
 import com.pirasalbe.locationlivewallpaper.data.Prefs
 import com.pirasalbe.locationlivewallpaper.render.Render
+import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
+import com.pirasalbe.locationlivewallpaper.widget.ui.WidgetConfigActivity
 
 /**
  * Builds the RemoteViews for one widget: the bound profile rendered like the

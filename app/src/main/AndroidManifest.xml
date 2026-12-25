@@ -55,7 +55,7 @@
                 <action android:name="com.pirasalbe.locationlivewallpaper.ACTION_SET"/>
             </intent-filter>
         </receiver>
-        <receiver android:name=".widget.MapWidgetProvider" android:exported="true"
+        <receiver android:name=".widget.provider.MapWidgetProvider" android:exported="true"
             android:label="@string/widget_description">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
@@ -63,7 +63,7 @@
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/map_widget_info"/>
         </receiver>
-        <activity android:name=".widget.WidgetConfigActivity" android:exported="false"
+        <activity android:name=".widget.ui.WidgetConfigActivity" android:exported="false"
             android:theme="@style/Theme.App">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>

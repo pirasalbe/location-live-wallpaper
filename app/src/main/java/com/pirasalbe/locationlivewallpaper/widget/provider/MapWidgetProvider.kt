@@ -1,10 +1,11 @@
-package com.pirasalbe.locationlivewallpaper.widget
+package com.pirasalbe.locationlivewallpaper.widget.provider
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.os.Bundle
 import com.pirasalbe.locationlivewallpaper.data.AppLog
+import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 

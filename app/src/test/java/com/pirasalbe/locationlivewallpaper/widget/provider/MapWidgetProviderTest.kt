@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget
+package com.pirasalbe.locationlivewallpaper.widget.provider
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Loc
 import com.pirasalbe.locationlivewallpaper.data.Net
+import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

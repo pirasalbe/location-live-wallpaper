@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget
+package com.pirasalbe.locationlivewallpaper.widget.ui
 
 import android.app.Activity
 import android.app.Application
@@ -14,6 +14,8 @@ import android.widget.RadioButton
 import androidx.test.core.app.ApplicationProvider
 import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
+import com.pirasalbe.locationlivewallpaper.widget.provider.MapWidgetProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

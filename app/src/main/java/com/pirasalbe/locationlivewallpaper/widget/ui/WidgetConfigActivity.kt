@@ -1,4 +1,4 @@
-package com.pirasalbe.locationlivewallpaper.widget
+package com.pirasalbe.locationlivewallpaper.widget.ui
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -13,6 +13,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
 import com.pirasalbe.locationlivewallpaper.R
 import com.pirasalbe.locationlivewallpaper.data.Prefs
+import com.pirasalbe.locationlivewallpaper.widget.data.WidgetStore
+import com.pirasalbe.locationlivewallpaper.widget.provider.MapWidgetProvider
 import com.google.android.material.R as M
 
 /**
