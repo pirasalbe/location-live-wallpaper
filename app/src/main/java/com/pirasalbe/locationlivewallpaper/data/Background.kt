@@ -104,7 +104,7 @@ object Background {
         AppLog.d("Background", "import: uri=$uri mime=${mime ?: "unknown"}")
 
         val bitmap =
-            decodeBitmap(context, uri) ?: run {
+            decode(context, uri) ?: run {
                 AppLog.w("Background", "Could not decode image (${mime ?: "unknown type"})")
                 return false
             }
@@ -117,13 +117,6 @@ object Background {
      * replacing the stored backdrop.
      */
     fun decode(
-        context: Context,
-        uri: Uri,
-    ): Bitmap? {
-        return decodeBitmap(context, uri)
-    }
-
-    private fun decodeBitmap(
         context: Context,
         uri: Uri,
     ): Bitmap? {

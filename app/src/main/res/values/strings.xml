@@ -206,4 +206,5 @@
     <string name="selected_profile_not_applied">Selected: %1$s (not applied)</string>
     <string name="widget_description">Map or Earth wallpaper view for a chosen profile</string>
     <string name="widget_profile_deleted">Profile deleted - tap to choose another</string>
+    <string name="widget_choose_profile">Choose a profile for this widget</string>
 </resources>
