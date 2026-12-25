@@ -99,6 +99,48 @@ class WidgetStoreTest {
     }
 
     @Test
+    fun `each widget keeps its own refresh anchor`() {
+        store.bind(appWidgetId = 11, profileId = "default")
+        store.bind(appWidgetId = 12, profileId = "photo-profile")
+
+        store.setLastRefreshAt(appWidgetId = 11, timeMillis = 1_000L)
+
+        assertEquals(1_000L, store.lastRefreshAtFor(appWidgetId = 11))
+        assertEquals(0L, store.lastRefreshAtFor(appWidgetId = 12))
+    }
+
+    @Test
+    fun `each widget keeps its own refresh anchor for the same profile id`() {
+        store.bind(appWidgetId = 11, profileId = "default")
+        store.bind(appWidgetId = 12, profileId = "default")
+
+        store.setLastRefreshAt(appWidgetId = 11, timeMillis = 1_000L)
+
+        assertEquals(1_000L, store.lastRefreshAtFor(appWidgetId = 11))
+        assertEquals(0L, store.lastRefreshAtFor(appWidgetId = 12))
+    }
+
+    @Test
+    fun `unbinding a widget clears its refresh anchor`() {
+        store.bind(appWidgetId = 11, profileId = "default")
+        store.setLastRefreshAt(appWidgetId = 11, timeMillis = 1_000L)
+
+        store.unbind(appWidgetId = 11)
+        store.bind(appWidgetId = 11, profileId = "photo-profile")
+
+        assertEquals(0L, store.lastRefreshAtFor(appWidgetId = 11))
+    }
+
+    @Test
+    fun `setting an anchor for an unknown or invalid widget is ignored`() {
+        store.setLastRefreshAt(appWidgetId = 99, timeMillis = 1_000L)
+        store.setLastRefreshAt(appWidgetId = 0, timeMillis = 1_000L)
+
+        assertEquals(0L, store.lastRefreshAtFor(appWidgetId = 99))
+        assertEquals(0L, store.lastRefreshAtFor(appWidgetId = 0))
+    }
+
+    @Test
     fun `widgets bound to a profile can be listed for the delete warning`() {
         store.bind(appWidgetId = 11, profileId = "default")
         store.bind(appWidgetId = 12, profileId = "default")
